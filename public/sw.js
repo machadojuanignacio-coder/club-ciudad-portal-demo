@@ -1,4 +1,4 @@
-const VERSION = 'ccba-portal-v1';
+const VERSION = 'ccba-portal-v2';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './domain.js', './data.js', './ui.js',
   './manifest.webmanifest', './assets/escudo-ccba.png', './assets/icon-192.png',
@@ -6,7 +6,7 @@ const SHELL = [
 ].map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)));
+  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

@@ -1,7 +1,7 @@
 import { members, news, notices } from './data.js';
 import {
   STORAGE_KEY, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
-  payDemo, readStored, receiptCsv, reserveDemo, toggleEnrollment, total
+  finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, toggleEnrollment, total
 } from './domain.js';
 import { activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
 
@@ -89,10 +89,26 @@ function download(filename, mime, contents) {
   setTimeout(() => URL.revokeObjectURL(url),3000);
 }
 
+function paymentResult(id,outcome) {
+  const options = {
+    approved:['Aprobar pago demo','Los cargos quedarán pagados y se generará un comprobante de ejemplo.','Aprobar'],
+    rejected:['Rechazar pago demo','Los cargos volverán a estar disponibles para pagar.','Rechazar'],
+    cancelled:['Cancelar intento','Los cargos volverán a estar disponibles para pagar.','Confirmar cancelación']
+  };
+  const [title,detail,label] = options[outcome];
+  modal(title,'<p>'+detail+'</p>',(draft,memberId)=>{
+    const order = finishPaymentDemo(draft,memberId,id,outcome);
+    return order.receiptId ? 'Pago demo aprobado. Ya podés ver el comprobante.' : 'El intento se cerró. El saldo sigue pendiente.';
+  },label);
+}
+
 const actions = {
   'close-dialog': () => dialog.close(),
   install: () => installApp(),
   print: () => window.print(),
+  'approve-payment': id => paymentResult(id,'approved'),
+  'reject-payment': id => paymentResult(id,'rejected'),
+  'cancel-payment': id => paymentResult(id,'cancelled'),
   csv: () => download('comprobantes-demo.csv','text/csv;charset=utf-8',receiptCsv(current(state).receipts)),
   calendar: id => {
     const booking = current(state).reservations.find(item => item.id === id);
@@ -178,11 +194,12 @@ document.addEventListener('submit', async event => {
       const ids = values.getAll('charge');
       const selectedCharges = current(state).charges.filter(item => ids.includes(item.id));
       if (!selectedCharges.length) return notify('Seleccioná al menos un cargo.');
-      modal('Confirmar pago demo','<p>'+selectedCharges.length+' cargo(s) · <strong>'+currency(total(selectedCharges))+
-        '</strong></p><p>Se generará un comprobante de ejemplo.</p>',(draft,memberId)=>{
-          const receipt = payDemo(draft,memberId,ids);
-          return {message:'Pago demo registrado.',route:'comprobantes/'+encodeURIComponent(receipt.id)};
-        },'Registrar pago demo');
+      modal('Revisar pago demo','<p><strong>'+currency(total(selectedCharges))+'</strong> por '+selectedCharges.length+
+        (selectedCharges.length === 1 ? ' cargo seleccionado' : ' cargos seleccionados')+
+        '.</p><p>Se generará una orden pendiente de confirmación en la demo.</p>',(draft,memberId)=>{
+          const order = startPaymentDemo(draft,memberId,ids);
+          return {message:'Orden demo creada.',route:'pagos/'+encodeURIComponent(order.id)};
+        },'Iniciar pago demo');
     }
     if (form.id === 'modal-form' && modalSubmit) {
       if (form.dataset.pending) return;
@@ -222,7 +239,8 @@ document.addEventListener('change', async event => {
     const id = memberSelect.value;
     if (members.some(member => member.id === id)) await update(draft => {draft.memberId = id;});
     if (dialog.open) dialog.close();
-    if (route()[0] === 'comprobantes' && route()[1]) location.hash = '#comprobantes';
+    const [page,detailId] = route();
+    if (detailId && ['comprobantes','pagos'].includes(page)) location.hash = '#'+page;
     else render();
   }
   if (event.target.id === 'facility') {

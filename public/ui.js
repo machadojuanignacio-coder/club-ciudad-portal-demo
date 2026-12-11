@@ -1,5 +1,5 @@
 import { activities, legacyBase, members, news, notices, official } from './data.js';
-import { activityPaymentStatus, current, currency, formatDay, isSlotOccupied, makeSlots, matches, today, total } from './domain.js';
+import { activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
 
 const paths = {
   inicio:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
@@ -36,27 +36,65 @@ const card = (title, body) => '<section class="panel"><h2>'+title+'</h2>'+body+'
 function home(state) {
   const account = current(state);
   const firstName = members.find(member => member.id === state.memberId).name.split(' ')[0];
+  const pending = paymentOrders(account).filter(order => order.status === 'pending').length;
   const due = account.charges.map(charge => charge.due).sort()[0];
   const upcoming = account.reservations.filter(booking => booking.date >= today()).sort((a,b) => a.id.localeCompare(b.id))[0];
   return '<section class="hero"><span class="hero-rings" aria-hidden="true"></span><div><span class="eyebrow">Portal de socios</span><h1>Hola, '+firstName+'</h1><p>Organizá tu cuenta y tus actividades del club.</p></div><form id="search-form" class="search">'+icon('buscar')+'<input name="q" aria-label="Buscar en el portal" placeholder="Buscar actividades, turnos o noticias" required maxlength="80"><button class="button primary">Buscar</button></form></section>'+
     '<div class="grid split"><div>'+
     card('Mi cuenta','<div class="balance"><div><p class="muted">Saldo pendiente</p><strong class="amount">'+currency(total(account.charges))+'</strong><p class="muted">'+(due ? 'Próximo vencimiento · '+formatDay(due) : 'Tu cuenta demo está al día.')+'</p></div>'+
-      status(due ? 'Saldo pendiente' : 'Al día',due ? 'amber' : 'green')+'</div><div class="actions">'+link('cuenta','Ver cuenta','primary')+link('comprobantes','Comprobantes')+'</div>')+
+      status(due ? 'Saldo pendiente' : 'Al día',due ? 'amber' : 'green')+'</div><div class="actions">'+link('cuenta','Ver cuenta','primary')+link('comprobantes','Comprobantes')+(pending ? link('pagos', pending === 1 ? '1 pago en proceso' : pending+' pagos en proceso') : '')+'</div>')+
     '<section class="shortcuts"><h2>Accesos rápidos</h2><div class="tiles">'+[['actividades','actividades','Actividades'],['inscripciones','perfil','Mis inscripciones'],['turnos','turnos','Reservar turno'],['debito','debito','Débito automático']].map(([page,symbol,label])=>'<a href="#'+page+'">'+box(symbol)+label+'</a>').join('')+'</div></section></div>'+
     '<div class="stack">'+card('Próximo turno',upcoming ? list(row(upcoming.facility,formatDay(upcoming.date)+' · '+upcoming.time,link('turnos','Ver turnos'),'turnos')) : empty('Todavía no tenés reservas.')+link('turnos','Ver disponibilidad'))+
     card('Novedades del club',list(news.slice(0,2).map(item => row(item.title,item.category,link('noticias/'+item.id,'Leer'),'noticias')).join(''))+link('noticias','Ver todas las novedades'))+'</div></div>';
 }
 
 function account(state) {
-  const {charges} = current(state);
+  const data = current(state);
+  const locked = chargesInPayment(data);
+  const available = data.charges.filter(charge => !locked.has(charge.id));
+  const rows = data.charges.map(charge => {
+    const processing = locked.has(charge.id);
+    return '<label class="item check"><input type="checkbox" name="charge" value="'+escapeHtml(charge.id)+'" '+(processing ? 'disabled' : 'checked')+'><span class="item-label"><strong>'+
+      escapeHtml(charge.label)+'</strong><small>'+(processing ? 'Pago en proceso · consultá Pagos online' : 'Vence el '+formatDay(charge.due))+'</small></span><strong>'+currency(charge.amount)+'</strong></label>';
+  }).join('');
   return heading('Mi cuenta','Consultá vencimientos, pagos y comprobantes.',external('cuenta'))+
-    '<div class="grid split">'+card('Cargos pendientes',charges.length ?
-      '<form id="pay-form"><div class="list">'+charges.map(charge => '<label class="item check"><input type="checkbox" name="charge" value="'+escapeHtml(charge.id)+'" checked><span class="item-label"><strong>'+escapeHtml(charge.label)+'</strong><small>Vence el '+formatDay(charge.due)+'</small></span><strong>'+currency(charge.amount)+'</strong></label>').join('')+
-      '</div><div class="pay-summary"><span>Total seleccionado</span><strong id="selection-total">'+currency(total(charges))+'</strong></div><button class="button primary">Simular pago</button></form>' :
+    '<div class="grid split">'+card('Cargos pendientes',data.charges.length ?
+      '<form id="pay-form"><div class="list">'+rows+'</div><div class="pay-summary"><span>Total seleccionado</span><strong id="selection-total">'+currency(total(available))+'</strong></div>'+
+      (available.length ? '<button class="button primary">Simular pago</button>' : link('pagos','Ver pagos en proceso','primary'))+'</form>' :
       empty('No hay cargos pendientes para este integrante.'))+
     card('Gestiones de cuenta',list(row('Comprobantes','Detalle de pagos registrados.',link('comprobantes','Abrir'),'comprobantes')+
       row('Pagos online','Consultá movimientos y estados.',link('pagos','Abrir'),'cuenta')+
       row('Débito automático','Consultá el estado de adhesión.',link('debito','Abrir'),'debito')))+'</div>';
+}
+
+const paymentStatus = {
+  pending:['Pendiente de confirmación','amber'], approved:['Aprobado','green'],
+  rejected:['Rechazado','red'], cancelled:['Cancelado','']
+};
+
+function payments(data, id) {
+  const orders = paymentOrders(data);
+  if (id) {
+    const order = orders.find(item => item.id === id);
+    if (!order) return heading('Operación no disponible','Consultá las operaciones del integrante seleccionado.',link('pagos','Volver'));
+    const labels = paymentStatus[order.status];
+    const confirmation = order.status === 'pending'
+      ? '<div class="payment-simulation"><h3>Simular respuesta del proveedor</h3><p>Elegí un resultado para ver cómo quedan el saldo y el comprobante.</p><div class="actions">'+
+        action('approve-payment','Aprobar pago demo',order.id,'primary')+action('reject-payment','Rechazar pago demo',order.id)+action('cancel-payment','Cancelar intento',order.id,'quiet')+'</div></div>'
+      : '<div class="actions">'+(order.receiptId ? link('comprobantes/'+encodeURIComponent(order.receiptId),'Ver comprobante','primary') : link('cuenta','Volver a los cargos','primary'))+'</div>';
+    return heading('Detalle del pago','Operación demo · '+escapeHtml(order.id),link('pagos','Volver a pagos'))+
+      '<div class="narrow">'+card('Estado de la operación',status(...labels)+list(order.items.map(item=>row(escapeHtml(item.label),'','<strong>'+currency(item.amount)+'</strong>')).join(''))+
+      '<div class="pay-summary"><span>Importe</span><strong>'+currency(total(order.items))+'</strong></div>'+confirmation)+'</div>';
+  }
+  const linkedReceipts = new Set(orders.map(order => order.receiptId));
+  const older = data.receipts.filter(item => !linkedReceipts.has(item.id));
+  const rows = orders.map(order => row(escapeHtml(order.id),formatDay(order.date)+' · '+currency(total(order.items)),
+    '<div class="actions">'+status(...paymentStatus[order.status])+link('pagos/'+encodeURIComponent(order.id),'Ver operación')+'</div>','cuenta'))
+    .concat(older.map(item => row(escapeHtml(item.id),formatDay(item.date)+' · '+currency(total(item.items)),
+      '<div class="actions">'+status('Registrado','green')+link('comprobantes/'+encodeURIComponent(item.id),'Ver comprobante')+'</div>','comprobantes')));
+  return heading('Pagos online','Seguí el estado de cada intento y consultá tus comprobantes.',external('pagos'))+
+    card('Operaciones demo',rows.length ? list(rows.join('')) : empty('Todavía no hay operaciones.'))+
+    '<div class="section-actions payment-link">'+link('cuenta','Ir a mi cuenta')+'</div>';
 }
 
 function receipts(state, id = '') {
@@ -157,8 +195,7 @@ export function pageHtml(page, id, state, facility) {
     case 'noticias': return newsPage(state,id==='guardadas'?'':id,id==='guardadas');
     case 'perfil': return profile(state);
     case 'buscar': return searchPage(id);
-    case 'pagos': return heading('Pagos online','Estado de las operaciones registradas.',external('pagos'))+
-      card('Operaciones demo',data.receipts.length ? list(data.receipts.map(item => row(escapeHtml(item.id),formatDay(item.date)+' · '+currency(total(item.items)),status('Registrado','green'))).join('')) : empty('Todavía no hay operaciones.'));
+    case 'pagos': return payments(data,id);
     case 'debito': return heading('Débito automático','Consultá la adhesión del integrante seleccionado.',external('debito'))+
       '<div class="narrow">'+card('Estado de adhesión',status(data.debit?'Activo en demo':'Sin adhesión',data.debit?'green':'')+
       '<p>La adhesión real se gestiona desde el portal oficial.</p><div class="actions">'+action('debit',data.debit?'Simular baja':'Simular adhesión','','primary')+'</div>')+'</div>';

@@ -53,6 +53,7 @@ export function readStored(storage) {
       members.every(({id}) => {
         const account = state.accounts?.[id];
         return account && ['charges','receipts','enrollments','reservations','read','saved'].every(field => Array.isArray(account[field]))
+          && (account.paymentOrders === undefined || Array.isArray(account.paymentOrders))
           && typeof account.contact?.email === 'string' && typeof account.contact?.phone === 'string'
           && typeof account.preferences?.news === 'boolean' && typeof account.preferences?.account === 'boolean';
       })) return state;
@@ -63,15 +64,66 @@ export function readStored(storage) {
 export const total = entries => entries.reduce((sum, entry) => sum + entry.amount, 0);
 export const current = (state, id = state.memberId) => state.accounts[id];
 
-export function payDemo(state, memberId, chargeIds, {day = today(), reference} = {}) {
-  const account = current(state, memberId);
+const referenceId = prefix => prefix + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)),
+  byte => byte.toString(16).padStart(2,'0')).join('').toUpperCase();
+
+function selectCharges(account, chargeIds) {
   const ids = new Set(chargeIds);
   const items = account.charges.filter(item => ids.has(item.id));
   if (!ids.size || items.length !== ids.size) throw new Error('La selección cambió. Revisá los cargos pendientes.');
-  const receipt = {id:reference || 'DEMO-' + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)), byte => byte.toString(16).padStart(2,'0')).join('').toUpperCase(), date:day, items};
+  return items;
+}
+
+export const paymentOrders = account => account.paymentOrders ?? [];
+
+export function chargesInPayment(account) {
+  return new Set(paymentOrders(account)
+    .filter(order => order.status === 'pending')
+    .flatMap(order => order.items.map(item => item.id)));
+}
+
+export function startPaymentDemo(state, memberId, chargeIds, {day = today(), reference} = {}) {
+  const account = current(state, memberId);
+  const items = selectCharges(account,chargeIds);
+  const locked = chargesInPayment(account);
+  if (items.some(item => locked.has(item.id))) throw new Error('Ya hay un pago pendiente para alguno de esos cargos.');
+  const order = {id:reference || referenceId('ORD-DEMO-'),date:day,status:'pending',items:structuredClone(items)};
+  account.paymentOrders = [order,...paymentOrders(account)];
+  return order;
+}
+
+export function finishPaymentDemo(state, memberId, orderId, outcome, {day = today(), receiptReference} = {}) {
+  if (!['approved','rejected','cancelled'].includes(outcome)) throw new Error('Resultado de pago desconocido.');
+  const account = current(state,memberId);
+  const order = paymentOrders(account).find(item => item.id === orderId);
+  if (!order) throw new Error('La operación no está disponible para este integrante.');
+  if (order.status === outcome) return order;
+  if (order.status !== 'pending') throw new Error('La operación ya está cerrada.');
+  if (outcome === 'approved') {
+    const items = selectCharges(account,order.items.map(item => item.id));
+    if (items.some(item => !order.items.some(original => original.id === item.id && original.amount === item.amount))) {
+      throw new Error('El importe cambió. Cancelá esta operación y volvé a elegir los cargos.');
+    }
+    order.receiptId = recordPayment(account,items,day,receiptReference).id;
+  }
+  order.status = outcome;
+  return order;
+}
+
+function recordPayment(account, items, day, reference) {
+  const receipt = {id:reference || referenceId('DEMO-'),date:day,items};
+  const ids = new Set(items.map(item => item.id));
   account.charges = account.charges.filter(item => !ids.has(item.id));
   account.receipts.unshift(receipt);
   return receipt;
+}
+
+export function payDemo(state, memberId, chargeIds, {day = today(), reference} = {}) {
+  const account = current(state,memberId);
+  const items = selectCharges(account,chargeIds);
+  const locked = chargesInPayment(account);
+  if (items.some(item => locked.has(item.id))) throw new Error('Ya hay un pago pendiente para alguno de esos cargos.');
+  return recordPayment(account,items,day,reference);
 }
 
 export function isSlotOccupied(state, slotId) {
