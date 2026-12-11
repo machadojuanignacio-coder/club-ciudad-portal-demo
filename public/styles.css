@@ -39,3 +39,18 @@ footer .button{min-height:35px;font-size:13px}
 .ledger-row p{font-size:14px;color:var(--sub);overflow-wrap:anywhere}
 @media(max-width:680px){.figures{grid-template-columns:1fr;gap:6px}.figures div{display:flex;align-items:center;justify-content:space-between;padding:10px 14px}.demo-nav a{padding:7px 11px}}
 @media print{.demo-nav{display:none}}
+.demo-nav{gap:5px}
+.demo-nav a{font-size:14px}
+.panel h2,.ledger-row,.item-label{overflow-wrap:anywhere}
+#counter-form .field{margin-top:14px}
+#modal-form h2{margin-bottom:15px}
+#modal-form .field input,#modal-form select{max-width:100%}
+#modal-form [role=alert]{color:#8b332c}
+@media(max-width:680px){
+  .demo-nav{display:grid;grid-template-columns:1fr 1fr}
+  .demo-nav a{text-align:center;padding:9px 4px}
+  .item:has(>.actions){flex-wrap:wrap}
+  .item:has(>.actions) .item-label{flex-basis:65%}
+  .item>.actions{justify-content:flex-start}
+  .item.check{font-size:14px}
+}

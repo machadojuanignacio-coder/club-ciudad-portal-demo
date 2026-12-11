@@ -2,9 +2,9 @@ import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceip
 import { members, news, notices } from './data.js';
 import {
   STORAGE_KEY, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
-  finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, toggleEnrollment, total
+  finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, catalog, enrollMember, registerCounterPayment, roster, saveActivity, today, total
 } from './domain.js';
-import { activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
+import { activityFields, activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
 
 const main = document.querySelector('#contenido');
 const memberSelect = document.querySelector('#member');
@@ -39,8 +39,8 @@ function render(focus = false) {
   const unread = activeNotices(current(state)).filter(item => !current(state).read.includes(item.id)).length;
   bell.innerHTML = icon('avisos') + (unread ? '<span class="count" aria-hidden="true">'+unread+'</span>' : '');
   bell.setAttribute('aria-label','Notificaciones'+(unread ? ', '+unread+' sin leer' : ''));
-  const section = ['familia','tesoreria'].includes(page) ? page : 'inicio';
-  const tabs = [['inicio','Socio'],['familia','Mi familia'],['tesoreria','Tesorería demo']];
+  const section = ['familia','admin','tesoreria'].includes(page) ? page : 'inicio';
+  const tabs = [['inicio','Socio'],['familia','Mi familia'],['admin','Administración'],['tesoreria','Tesorería']];
   main.innerHTML = '<nav class="demo-nav" aria-label="Vistas de la demo">'+tabs.map(([key,title]) =>
     '<a href="#'+key+'" '+(section === key ? 'aria-current="page"' : '')+'>'+title+'</a>').join('')+'</nav>'+pageHtml(page,id,state,facility);
   const title = main.querySelector('h1')?.textContent || 'Portal de socios';
@@ -62,6 +62,7 @@ async function update(change) {
   const commit = () => {
     const durable = readStored(storage);
     const draft = structuredClone(durable || state);
+    draft.memberId = state.memberId;
     const result = change(draft);
     try {
       storage?.setItem(STORAGE_KEY, JSON.stringify(draft));
@@ -112,7 +113,53 @@ async function openMember(id,page) {
   location.hash = '#'+page;
 }
 
+function staffChange(value,remove) {
+  const [memberId,id] = value.split('/');
+  const member = members.find(person=>person.id===memberId);
+  const item = catalog(state).find(activity=>activity.id===id);
+  modal(remove?'Dar de baja':'Cargar arancel','<p>'+member.name+' · '+escapeHtml(item.title)+'</p><p>'+
+    (remove?'Los cargos ya emitidos se conservan.':'Se sumarán '+currency(item.fee)+' a la cuenta.')+'</p>',
+    (draft,selected)=>{
+      if (remove) {
+        enrollMember(draft,selected,id,true);
+        return 'Baja registrada.';
+      }
+      if (catalog(draft).find(activity=>activity.id===id)?.fee !== item.fee) throw new Error('Cambió el importe.');
+      addActivityCharge(current(draft,selected),id,today(),catalog(draft));
+      return 'Arancel registrado.';
+    },'Confirmar',memberId);
+}
+
 const actions = {
+  counter: id => openMember(id,'admin/caja'),
+  'open-receipt': value => {
+    const [member,id] = value.split('/');
+    return openMember(member,'comprobantes/'+id);
+  },
+  'edit-activity': id => {
+    const item = catalog(state).find(activity=>activity.id===id);
+    modal(item?'Editar actividad':'Crear actividad',activityFields(item),(draft,memberId,values)=>{
+      saveActivity(draft,Object.fromEntries(values),item);
+      return 'Catálogo actualizado para socios y empleados.';
+    },'Guardar actividad');
+  },
+  'staff-add': memberId => {
+    const available = catalog(state).filter(item => !item.paused && !current(state,memberId).enrollments.includes(item.id) &&
+      !(roster(state,item.id).length >= item.capacity));
+    if (!available.length) return notify('No hay actividades con vacantes para este socio.');
+    modal('Inscribir a '+members.find(person=>person.id===memberId).name,
+      '<label class="field">Actividad<select name="activity">'+available.map(item=>'<option value="'+item.id+'">'+escapeHtml(item.title)+' · '+currency(item.fee)+'</option>').join('')+'</select></label>'+
+      '<label class="option"><input type="checkbox" name="bill" checked> Cargar el arancel del mes si falta</label>',
+      (draft,selected,values)=>{
+        const id = values.get('activity');
+        if (JSON.stringify(available.find(item=>item.id===id)) !== JSON.stringify(catalog(draft).find(item=>item.id===id))) throw new Error('Cambió la actividad. Revisá el importe.');
+        enrollMember(draft,selected,id,false,values.has('bill'));
+        return 'Inscripción registrada.';
+      },'Confirmar inscripción',memberId);
+  },
+  'staff-remove': value => staffChange(value,true),
+  'staff-charge': value => staffChange(value,false),
+
   'member-account': id => openMember(id,'cuenta'),
   'member-turns': id => openMember(id,'turnos'),
   'ledger-csv': id => {
@@ -171,10 +218,13 @@ const actions = {
       cancelReservation(draft,memberId,id);
       return 'Reserva demo cancelada.';
     },'Cancelar turno'),
-  enrollment: id => modal('Cambiar inscripción demo','<p>El cambio se aplica al integrante seleccionado.</p>',(draft,memberId) =>
-    toggleEnrollment(current(draft,memberId),id) ? 'Inscripción demo registrada.' : 'Inscripción demo dada de baja.'),
+  enrollment: id => {
+    const enrolled = current(state).enrollments.includes(id);
+    modal(enrolled?'Dar de baja':'Confirmar inscripción',enrolled?'<p>Los cargos emitidos se conservan.</p>':'<p>Podés preparar el pago desde Mis inscripciones.</p>',
+      (draft,memberId)=>enrollMember(draft,memberId,id,enrolled) ? 'Inscripción registrada.' : 'Baja registrada.');
+  },
   'activity-charge': id => modal('Preparar pago de actividad','<p>Se agregará el arancel del mes al saldo de la cuenta demo.</p>',(draft,memberId)=>{
-    addActivityCharge(current(draft,memberId),id);
+    addActivityCharge(current(draft,memberId),id,today(),catalog(draft));
     return {message:'Arancel demo agregado.',route:'cuenta'};
   },'Agregar a mi cuenta'),
   debit: () => modal('Débito automático','<p>La simulación usa la cuenta de ejemplo.</p>',(draft,memberId)=>{
@@ -232,6 +282,21 @@ document.addEventListener('submit', async event => {
       const query = String(values.get('q') || '').trim();
       if (query) location.hash = '#buscar/'+encodeURIComponent(query);
     }
+    if (form.id === 'counter-form') {
+      const ids = values.getAll('charge');
+      const items = current(state).charges.filter(charge=>ids.includes(charge.id));
+      if (!items.length) return notify('Seleccioná al menos un cargo.');
+      const method = values.get('method');
+      const reference = values.get('reference').trim();
+      if (!reference && method !== 'Efectivo') return notify('Ingresá una referencia ficticia para identificar el cobro.');
+      const member = members.find(person=>person.id===selected);
+      modal('Confirmar cobro demo','<p>'+member.name+' · '+escapeHtml(method)+' '+escapeHtml(reference)+'</p>'+
+        items.map(item=>'<p>'+escapeHtml(item.label)+' · '+currency(item.amount)+'</p>').join('')+
+        '<strong>Total '+currency(total(items))+'</strong>',(draft,memberId)=>{
+          const receipt = registerCounterPayment(draft,memberId,ids,method,reference,total(items));
+          return {message:'Cobro registrado en Caja y Tesorería.',route:'comprobantes/'+receipt.id};
+        },'Registrar cobro');
+    }
     if (form.id === 'pay-form') {
       const ids = values.getAll('charge');
       const selectedCharges = current(state).charges.filter(item => ids.includes(item.id));
@@ -274,8 +339,16 @@ document.addEventListener('submit', async event => {
       notify('Preferencias guardadas.');
     }
   } catch (error) {
-    if (dialog.open) dialog.close();
-    render();
+    if (dialog.open) {
+      let alert = form.querySelector('[role=alert]');
+      if (!alert) {
+        alert = document.createElement('p');
+        alert.setAttribute('role','alert');
+        form.querySelector('.actions').before(alert);
+      }
+      alert.textContent = error.message;
+      return;
+    }
     notify(error.message);
   }
 });
@@ -295,7 +368,7 @@ document.addEventListener('change', async event => {
     document.querySelector('#facility')?.focus();
   }
   if (event.target.name === 'charge') {
-    const form = document.querySelector('#pay-form');
+    const form = event.target.form;
     const ids = new FormData(form).getAll('charge');
     document.querySelector('#selection-total').textContent = currency(total(current(state).charges.filter(item=>ids.includes(item.id))));
   }
@@ -309,7 +382,8 @@ window.addEventListener('storage', event => {
   if (event.key !== STORAGE_KEY) return;
   const previousMember = state.memberId;
   state = readStored(storage) || makeDemo();
-  if (dialog.open && previousMember !== state.memberId) dialog.close();
+  state.memberId = previousMember;
+  if (dialog.open) dialog.close();
   render();
 });
 window.addEventListener('beforeinstallprompt', event => {

@@ -1,6 +1,6 @@
 import { openLedger, pendingCount, previewDues } from './treasury.js';
-import { activities, legacyBase, members, news, notices, official } from './data.js';
-import { activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
+import { legacyBase, members, news, notices, official } from './data.js';
+import { catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
 
 const paths = {
   inicio:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
@@ -88,7 +88,7 @@ function payments(data, id) {
       '<div class="pay-summary"><span>Importe</span><strong>'+currency(total(order.items))+'</strong></div>'+confirmation)+'</div>';
   }
   const linkedReceipts = new Set(orders.map(order => order.receiptId));
-  const older = data.receipts.filter(item => !linkedReceipts.has(item.id));
+  const older = data.receipts.filter(item => !item.counter && !linkedReceipts.has(item.id));
   const rows = orders.map(order => row(escapeHtml(order.id),formatDay(order.date)+' · '+currency(total(order.items)),
     '<div class="actions">'+status(...paymentStatus[order.status])+link('pagos/'+encodeURIComponent(order.id),'Ver operación')+'</div>','cuenta'))
     .concat(older.map(item => row(escapeHtml(item.id),formatDay(item.date)+' · '+currency(total(item.items)),
@@ -104,7 +104,7 @@ function receipts(state, id = '') {
     const receipt = receiptList.find(item => item.id === id);
     if (!receipt) return heading('Comprobante no disponible','Consultá los comprobantes del integrante seleccionado.',link('comprobantes','Volver'));
     return heading('Comprobante '+escapeHtml(receipt.id),'Emisión demo · '+formatDay(receipt.date),link('comprobantes','Volver'))+
-      '<div class="narrow">'+card('Detalle del pago', list(receipt.items.map(item=>row(escapeHtml(item.label),'', '<strong>'+currency(item.amount)+'</strong>')).join(''))+
+      '<div class="narrow">'+card('Detalle del pago', (receipt.counter ? '<p>Caja · '+escapeHtml(receipt.counter.method)+' '+escapeHtml(receipt.counter.reference)+'</p>' : '')+list(receipt.items.map(item=>row(escapeHtml(item.label),'', '<strong>'+currency(item.amount)+'</strong>')).join(''))+
       '<div class="pay-summary"><span>Total</span><strong>'+currency(total(receipt.items))+'</strong></div><div class="actions">'+action('print','Imprimir comprobante')+'</div>')+'</div>';
   }
   return heading('Comprobantes','Historial del integrante seleccionado.',external('comprobantes'))+
@@ -114,6 +114,7 @@ function receipts(state, id = '') {
 function activityPage(state, enrolledOnly) {
   const data = current(state);
   const {enrollments} = data;
+  const activities = catalog(state);
   const visible = enrolledOnly ? activities.filter(item => enrollments.includes(item.id)) : activities;
   return heading(enrolledOnly ? 'Mis inscripciones' : 'Actividades',enrolledOnly ? 'Disciplinas registradas para este integrante.' : 'Consultá horarios, aranceles y disciplinas.',external(enrolledOnly ? 'inscripciones' : 'actividades'))+
     '<div class="section-actions">'+link(enrolledOnly ? 'actividades' : 'inscripciones',enrolledOnly ? 'Ver todas las actividades' : 'Mis inscripciones')+'</div>'+
@@ -121,8 +122,9 @@ function activityPage(state, enrolledOnly) {
       const enrolled = enrollments.includes(item.id);
       const payment = activityPaymentStatus(data,item.id);
       const paymentLink = {pending:link('cuenta','Ver cargo'),paid:status('Arancel del mes pagado','green'),new:action('activity-charge','Preparar pago demo',item.id)};
-      return card(item.title,status(item.category)+'<p>'+item.schedule+'</p><p class="fee">'+currency(item.fee)+'</p><div class="actions">'+
-        action('enrollment',enrolled ? 'Quitar inscripción demo' : 'Inscribirme en demo',item.id,enrolled ? 'secondary' : 'primary')+
+      const full = roster(state,item.id).length >= item.capacity;
+      return card(escapeHtml(item.title),status(escapeHtml(item.category))+'<p>'+escapeHtml(item.schedule)+'</p><p class="fee">'+currency(item.fee)+'</p><div class="actions">'+
+        ( !enrolled && (full || item.paused) ? status(item.paused?'Inscripción pausada':'Sin vacantes','amber') : action('enrollment',enrolled ? 'Quitar inscripción demo' : 'Inscribirme en demo',item.id,enrolled ? 'secondary' : 'primary'))+
         (enrolled ? paymentLink[payment] : '')+'</div>');
     }).join('')+'</div>' : empty('Todavía no hay inscripciones para este integrante.'));
 }
@@ -171,17 +173,17 @@ export function activeNotices(account) {
   return notices.filter(item => item.id === 'cuota' ? account.preferences.account : account.preferences.news);
 }
 
-function searchPage(query) {
+function searchPage(query,state) {
   const entries = [
     ...nav.map(([route,title])=>({route,title,summary:'Sección del portal'})),
-    ...activities.map(item=>({route:'actividades',title:item.title,summary:'Actividad · '+item.category})),
+    ...catalog(state).map(item=>({route:'actividades',title:item.title,summary:'Actividad · '+item.category})),
     ...news.map(item=>({route:'noticias/'+item.id,title:item.title,summary:item.summary})),
     {route:'comprobantes',title:'Comprobantes de pago',summary:'Mi cuenta'},
     {route:'debito',title:'Débito automático',summary:'Mi cuenta'}
   ].filter(item => query && matches(query,item.title,item.summary));
   return heading('Buscar en el portal','Encontrá secciones, actividades o novedades.',link('inicio','Volver al inicio'))+
     '<div class="narrow">'+card('Resultados','<form id="search-form" class="search">'+icon('buscar')+'<input name="q" aria-label="Buscar en el portal" value="'+escapeHtml(query)+'" maxlength="80" required><button class="button primary">Buscar</button></form>'+
-    (entries.length ? list(entries.map(item => row(item.title,item.summary,link(item.route,'Abrir'))).join('')) : empty(query ? 'No encontramos resultados para esa búsqueda.' : 'Ingresá una palabra para buscar.')))+'</div>';
+    (entries.length ? list(entries.map(item => row(escapeHtml(item.title),escapeHtml(item.summary),link(item.route,'Abrir'))).join('')) : empty(query ? 'No encontramos resultados para esa búsqueda.' : 'Ingresá una palabra para buscar.')))+'</div>';
 }
 
 export function pageHtml(page, id, state, facility) {
@@ -197,7 +199,8 @@ export function pageHtml(page, id, state, facility) {
     case 'turnos': return bookings(state,facility);
     case 'noticias': return newsPage(state,id==='guardadas'?'':id,id==='guardadas');
     case 'perfil': return profile(state);
-    case 'buscar': return searchPage(id);
+    case 'admin': return adminPage(state,id);
+    case 'buscar': return searchPage(id,state);
     case 'pagos': return payments(data,id);
     case 'debito': return heading('Débito automático','Consultá la adhesión del integrante seleccionado.',external('debito'))+
       '<div class="narrow">'+card('Estado de adhesión',status(data.debit?'Activo en demo':'Sin adhesión',data.debit?'green':'')+
@@ -214,7 +217,7 @@ function familyPage(state) {
   const debt = members.reduce((sum,member) => sum + total(current(state,member.id).charges),0);
   const people = members.map(member => {
     const account = current(state,member.id);
-    const activitiesText = activities.filter(activity => account.enrollments.includes(activity.id)).map(activity=>activity.title).join(' · ');
+    const activitiesText = catalog(state).filter(activity => account.enrollments.includes(activity.id)).map(activity=>activity.title).join(' · ');
     const dates = account.charges.map(item => item.due).sort();
     const due = dates[0];
     return card(member.name,status(member.category)+'<p>'+member.number+'</p>'+
@@ -245,7 +248,7 @@ function treasuryPage(state,id) {
   const rows = entries.map(item => {
     const detail = item.difference == null ? 'Ingresá el neto y los descuentos' :
       'Neto '+currency(item.net)+' · Descuentos '+currency(item.fee)+(item.difference ? ' · Diferencia '+currency(item.difference) : '');
-    return '<div class="ledger-row"><div><strong>'+escapeHtml(item.member)+' · '+currency(item.gross)+'</strong><p>'+formatDay(item.date)+' · '+escapeHtml(item.receipt)+'</p><p>'+detail+'</p></div>'+
+    return '<div class="ledger-row"><div><strong>'+escapeHtml(item.member)+' · '+currency(item.gross)+'</strong><p>'+formatDay(item.date)+' · '+escapeHtml(item.receipt)+(item.method ? ' · '+escapeHtml(item.method)+' '+escapeHtml(item.reference) : '')+'</p><p>'+detail+'</p></div>'+
       '<div class="actions">'+status(item.status,item.difference === 0 ? 'green' : item.difference == null ? 'amber' : 'red')+
       (batch ? '' : action('review','Revisar',item.key))+'</div></div>';
   }).join('');
@@ -263,4 +266,56 @@ function treasuryPage(state,id) {
   const billing = card('Cuotas de la familia','<p>Próximo período · '+dues.period+'</p><p>'+members.length+' integrantes · '+currency(total(dues.items))+'</p>'+action('issue-dues','Revisar liquidación',dues.period));
   return header+'<div class="stack">'+ledgerSummary(entries)+table+
     (batch ? '' : '<div class="grid cards">'+billing+card('Historial de cierres',history || empty('Todavía no hay cierres.'))+'</div>')+'</div>';
+}
+
+export function activityFields(item) {
+  const field = (label,name,max) => '<label class="field">'+label+'<input name="'+name+'" required maxlength="'+max+'" value="'+escapeHtml(item?.[name])+'"></label>';
+  return field('Nombre de la actividad','title',65)+field('Categoría','category',40)+field('Días, horario y lugar','schedule',100)+
+    '<label class="field">Arancel mensual en pesos<input type="number" name="fee" required min="1" max="99999999" value="'+(item?.fee ?? '')+'"></label>'+
+    '<label class="field">Cupo total<input type="number" name="capacity" required min="1" max="9999" value="'+(item?.capacity ?? 20)+'"></label>'+
+    '<label class="option"><input type="checkbox" name="paused" '+(item?.paused?'checked':'')+'> Pausar nuevas inscripciones</label>'+
+    '<p>Los nuevos aranceles se aplican a cargos futuros.</p>';
+}
+
+function adminPage(state,id) {
+  const tabs = [['','Socios'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
+  const top = heading('Administración','Mostrador de prueba · datos compartidos en este navegador',link('tesoreria','Tesorería'))+
+    '<div class="section-actions">'+tabs.map(([key,title])=>link('admin/'+key,title,key===id?'primary':'secondary')).join('')+'</div>';
+  if (id === 'actividades') {
+    return top+'<div class="section-actions">'+action('edit-activity','Crear actividad','','primary')+'</div><div class="grid cards">'+catalog(state).map(item=>{
+      const people = roster(state,item.id);
+      return card(escapeHtml(item.title),status(item.paused?'Inscripción pausada':'Publicada',item.paused?'amber':'green')+
+        '<p>'+escapeHtml(item.schedule)+'</p><p>'+currency(item.fee)+' por mes · '+people.length+' inscriptos'+(item.capacity?' de '+item.capacity:'')+'</p>'+
+        '<p>'+people.map(member=>member.name).join(' · ')+'</p>'+action('edit-activity','Editar actividad',item.id));
+    }).join('')+'</div>';
+  }
+  if (id === 'recibos') {
+    const entries = members.flatMap(member=>current(state,member.id).receipts.filter(item=>item.counter).map(item=>({member,item})));
+    return top+card('Cobros registrados en mostrador',(!entries.length ? empty('Todavía no hay cobros en caja.') : list(entries.map(({member,item})=>row(member.name+' · '+currency(total(item.items)),
+      formatDay(item.date)+' · '+item.counter.method+' · '+escapeHtml(item.counter.reference || item.id),
+      action('open-receipt','Ver comprobante',member.id+'/'+item.id))).join(''))));
+  }
+  if (id === 'caja') {
+    const account = current(state);
+    const locked = chargesInPayment(account);
+    const available = account.charges.filter(charge=>!locked.has(charge.id));
+    const member = members.find(person=>person.id===state.memberId);
+    const fields = account.charges.map(charge=>'<label class="item check"><input type="checkbox" name="charge" value="'+escapeHtml(charge.id)+'" '+(locked.has(charge.id)?'disabled':'checked')+'><span class="item-label"><strong>'+
+      escapeHtml(charge.label)+'</strong><small>'+(locked.has(charge.id)?'En pago online':'Vence el '+formatDay(charge.due))+'</small></span>'+currency(charge.amount)+'</label>').join('');
+    return top+'<div class="narrow">'+card(member.name+' · '+member.number,
+      '<div class="section-actions">'+link('admin','Cambiar socio')+'</div><form id="counter-form">'+fields+
+      (available.length ? '<div class="pay-summary">Total a cobrar<strong id="selection-total">'+currency(total(available))+'</strong></div>'+
+        '<label class="field">Medio de pago<select name="method"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta en caja</option></select></label>'+
+        '<label class="field">Referencia ficticia (opcional en efectivo)<input name="reference" maxlength="50" placeholder="Ej. TR-1024"></label><button class="button primary">Revisar cobro demo</button>' :
+        empty('Sin cargos disponibles para cobrar en caja.'))+'</form>')+'</div>';
+  }
+  return top+'<div class="grid cards">'+members.map(member=>{
+    const account = current(state,member.id);
+    const items = catalog(state).filter(activity=>account.enrollments.includes(activity.id));
+    return card(member.name,'<p>'+member.number+' · '+member.category+'</p><strong class="amount">'+currency(total(account.charges))+'</strong><p>Saldo pendiente</p>'+
+      '<div class="actions">'+action('counter','Cobrar',member.id,'primary')+action('staff-add','Inscribir',member.id)+action('member-account','Ver cuenta',member.id)+'</div>'+
+      list(items.map(item=>row(escapeHtml(item.title),escapeHtml(item.schedule),'<div class="actions">'+
+        (activityPaymentStatus(account,item.id)==='new'?action('staff-charge','Cargar arancel',member.id+'/'+item.id):'')+
+        action('staff-remove','Dar de baja',member.id+'/'+item.id,'quiet')+'</div>')).join('')));
+  }).join('')+'</div>';
 }

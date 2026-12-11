@@ -11,6 +11,7 @@ export function openLedger(state) {
       const gross = total(receipt.items);
       const difference = review ? gross - review.fee - review.net : null;
       return {key, member:member.name, receipt:receipt.id, date:receipt.date, gross,
+        method:receipt.counter?.method,reference:receipt.counter?.reference,
         fee:review?.fee, net:review?.net, difference,
         status:!review ? 'Sin revisar' : difference === 0 ? 'Conciliado' : 'Diferencia'};
     });
@@ -70,8 +71,8 @@ export function previewDues(state) {
 }
 
 export function ledgerCsv(entries) {
-  const rows = [['Fecha','Socio','Comprobante','Bruto ARS','Descuentos ARS','Neto ARS','Diferencia ARS','Estado'],
-    ...entries.map(item => [item.date,item.member,item.receipt,item.gross,item.fee,item.net,item.difference,item.status])];
+  const rows = [['Fecha','Socio','Comprobante','Medio en caja','Referencia','Bruto ARS','Descuentos ARS','Neto ARS','Diferencia ARS','Estado'],
+    ...entries.map(item => [item.date,item.member,item.receipt,item.method,item.reference,item.gross,item.fee,item.net,item.difference,item.status])];
   return '\ufeff' + rows.map(row => row.map(value => {
     const text = String(value ?? '').replaceAll('"','""');
     return '"' + (typeof value === 'string' && /^[=+@-]/.test(text) ? "'" : '') + text + '"';

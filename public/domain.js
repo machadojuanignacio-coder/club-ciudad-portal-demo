@@ -156,15 +156,15 @@ export function activityPaymentStatus(account, id, day = today()) {
   return 'new';
 }
 
-export function addActivityCharge(account, id, day = today()) {
-  const activity = activities.find(item => item.id === id);
+export function addActivityCharge(account, id, day = today(), items = activities) {
+  const activity = items.find(item => item.id === id);
   if (!activity || !account.enrollments.includes(id)) throw new Error('La actividad requiere una inscripción activa.');
   if (activityPaymentStatus(account,id,day) !== 'new') throw new Error('El arancel ya está registrado para este período.');
   account.charges.push({id:activityChargeId(id,day),label:activity.title,amount:activity.fee,due:shiftDay(day,8)});
 }
 
-export function toggleEnrollment(account, id) {
-  if (!activities.some(activity => activity.id === id)) throw new Error('Actividad no disponible.');
+export function toggleEnrollment(account, id, items = activities) {
+  if (!items.some(activity => activity.id === id)) throw new Error('Actividad no disponible.');
   if (account.enrollments.includes(id)) {
     account.enrollments = account.enrollments.filter(value => value !== id);
     return false;
@@ -198,4 +198,50 @@ export function calendarFile(booking, now = new Date()) {
     'DESCRIPTION:Evento de demostración.',
     'END:VEVENT','END:VCALENDAR',''
   ].join('\r\n');
+}
+
+export const catalog = state => state.catalog ?? activities;
+export const roster = (state,id) => members.filter(member => current(state,member.id).enrollments.includes(id));
+
+export function saveActivity(state,values,original) {
+  const items = catalog(state);
+  const id = original?.id || referenceId('act-');
+  const previous = items.find(item => item.id === id);
+  if (JSON.stringify(original) !== JSON.stringify(previous)) throw new Error('La actividad cambió. Revisá la ficha actualizada.');
+  const item = {id,title:values.title.trim(),category:values.category.trim(),schedule:values.schedule.trim(),
+    fee:Number(values.fee),capacity:Number(values.capacity),paused:values.paused === 'on'};
+  if (!item.title || !item.category || !item.schedule || item.title.length > 65 || item.category.length > 40 || item.schedule.length > 100) {
+    throw new Error('Completá el nombre, la categoría y el horario.');
+  }
+  if (!Number.isSafeInteger(item.fee) || item.fee < 1 || item.fee > 99999999 ||
+      !Number.isSafeInteger(item.capacity) || item.capacity < 1 || item.capacity > 9999) throw new Error('Revisá arancel y cupo.');
+  if (roster(state,id).length > item.capacity) throw new Error('El cupo debe incluir a todos los inscriptos actuales.');
+  if (items.some(other => other.id !== id && normalized(other.title) === normalized(item.title))) throw new Error('Ya existe una actividad con ese nombre.');
+  state.catalog = previous ? items.map(other => other.id === id ? item : other) : [...items,item];
+  return item;
+}
+
+export function enrollMember(state,memberId,id,expected,charge=false) {
+  const account = current(state,memberId);
+  const activity = catalog(state).find(item=>item.id === id);
+  if (!activity || account.enrollments.includes(id) !== expected) throw new Error('La inscripción cambió. Revisá la ficha.');
+  if (!expected && (activity.paused || roster(state,id).length >= activity.capacity)) throw new Error('Inscripción cerrada o sin vacantes.');
+  const enrolled = toggleEnrollment(account,id,catalog(state));
+  if (enrolled && charge && activityPaymentStatus(account,id) === 'new') addActivityCharge(account,id,today(),catalog(state));
+  return enrolled;
+}
+
+export function registerCounterPayment(state,memberId,ids,method,reference,amount) {
+  if (!['Efectivo','Transferencia','Tarjeta en caja'].includes(method)) throw new Error('Elegí el medio de pago.');
+  const code = reference.trim().toUpperCase();
+  if (method !== 'Efectivo' && !code) throw new Error('Falta la referencia de la operación.');
+  if (code && !/^[A-Z0-9][A-Z0-9._/-]{0,49}$/.test(code)) throw new Error('Revisá la referencia de la operación.');
+  if (code && Object.values(state.accounts).some(account=>account.receipts.some(receipt=>receipt.counter?.reference === code && receipt.counter.method === method))) {
+    throw new Error('La referencia ya fue registrada para ese medio de pago.');
+  }
+  const items = selectCharges(current(state,memberId),ids);
+  if (total(items) !== amount) throw new Error('El importe cambió. Revisá los cargos.');
+  const receipt = payDemo(state,memberId,ids);
+  receipt.counter = {method,reference:code};
+  return receipt;
 }
