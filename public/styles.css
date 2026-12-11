@@ -29,3 +29,13 @@ footer .button{min-height:35px;font-size:13px}
 .payment-simulation p{color:var(--sub);font-size:14px;margin:5px 0 10px}
 .payment-link{margin-top:14px}
 .red{background:#fbe9e7;color:#8b332c}
+.demo-nav{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.demo-nav a{font-size:14px;font-weight:700;border-radius:20px;padding:8px 14px;color:var(--brand-dark);background:#e0eff8}
+.demo-nav a[aria-current]{background:var(--brand-dark);color:white}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.figures div{background:linear-gradient(125deg,#e2f5ff,#cde9f8);padding:18px;border-radius:19px}
+.figures strong{display:block;font-size:clamp(20px,2.5vw,30px);letter-spacing:-.04em}
+.ledger-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--line);padding:13px 0;margin-bottom:12px}
+.ledger-row p{font-size:14px;color:var(--sub);overflow-wrap:anywhere}
+@media(max-width:680px){.figures{grid-template-columns:1fr;gap:6px}.figures div{display:flex;align-items:center;justify-content:space-between;padding:10px 14px}.demo-nav a{padding:7px 11px}}
+@media print{.demo-nav{display:none}}

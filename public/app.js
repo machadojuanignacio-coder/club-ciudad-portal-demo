@@ -1,3 +1,4 @@
+import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceipt } from './treasury.js';
 import { members, news, notices } from './data.js';
 import {
   STORAGE_KEY, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
@@ -38,7 +39,10 @@ function render(focus = false) {
   const unread = activeNotices(current(state)).filter(item => !current(state).read.includes(item.id)).length;
   bell.innerHTML = icon('avisos') + (unread ? '<span class="count" aria-hidden="true">'+unread+'</span>' : '');
   bell.setAttribute('aria-label','Notificaciones'+(unread ? ', '+unread+' sin leer' : ''));
-  main.innerHTML = pageHtml(page,id,state,facility);
+  const section = ['familia','tesoreria'].includes(page) ? page : 'inicio';
+  const tabs = [['inicio','Socio'],['familia','Mi familia'],['tesoreria','Tesorería demo']];
+  main.innerHTML = '<nav class="demo-nav" aria-label="Vistas de la demo">'+tabs.map(([key,title]) =>
+    '<a href="#'+key+'" '+(section === key ? 'aria-current="page"' : '')+'>'+title+'</a>').join('')+'</nav>'+pageHtml(page,id,state,facility);
   const title = main.querySelector('h1')?.textContent || 'Portal de socios';
   document.title = title + ' · Club Ciudad';
   if (focus) {
@@ -102,7 +106,45 @@ function paymentResult(id,outcome) {
   },label);
 }
 
+async function openMember(id,page) {
+  if (!members.some(member=>member.id === id)) return;
+  await update(draft=>{draft.memberId = id;});
+  location.hash = '#'+page;
+}
+
 const actions = {
+  'member-account': id => openMember(id,'cuenta'),
+  'member-turns': id => openMember(id,'turnos'),
+  'ledger-csv': id => {
+    const entries = id ? state.closings.find(batch => String(batch.id) === id).entries : openLedger(state);
+    download('tesoreria-demo-'+(id || 'abierto')+'.csv','text/csv;charset=utf-8',ledgerCsv(entries));
+  },
+  review: key => {
+    const entry = openLedger(state).find(item => item.key === key);
+    if (!entry) return notify('El movimiento ya está cerrado.');
+    const previous = state.reviews?.[key];
+    modal('Conciliar cobro demo','<p>'+escapeHtml(entry.member)+' · Bruto '+currency(entry.gross)+'</p>'+
+      '<p>Ingresá los importes del resumen simulado en pesos enteros. La diferencia es el bruto menos los descuentos y el neto.</p>'+
+      '<label class="field">Descuentos y comisiones<input name="fee" type="number" required min="0" max="'+entry.gross+'" value="'+(entry.fee ?? 0)+'"></label>'+
+      '<label class="field">Neto acreditado<input name="net" type="number" required min="0" max="999999999" value="'+(entry.net ?? '')+'"></label>',
+      (draft,memberId,values) => reviewReceipt(draft,key,Number(values.get('fee')),Number(values.get('net')),previous)
+        ? 'Cobro conciliado.' : 'Diferencia registrada. Revisá los importes antes del cierre.','Guardar revisión');
+  },
+  'close-batch': () => {
+    const entries = openLedger(state);
+    modal('Cerrar lote demo','<p>Se archivarán '+entries.length+' cobros conciliados. El detalle quedará disponible en el historial.</p>',
+      draft => 'Cierre '+closeBatch(draft,entries).id+' registrado.','Confirmar cierre');
+  },
+  'issue-dues': period => {
+    const dues = previewDues(state);
+    modal('Liquidación demo · '+period,dues.items.map(item=>'<p>'+item.member.name+' · '+currency(item.amount)+'</p>').join('')+
+      '<p>Vencimiento · '+formatDay(period+'-10')+'</p><p>Los importes de ejemplo se sumarán a las cuentas de la familia.</p>',
+      draft => {
+        issueDues(draft,period);
+        return {message:'Cuotas generadas.',route:'familia'};
+      },'Generar cuotas demo');
+  },
+
   'close-dialog': () => dialog.close(),
   install: () => installApp(),
   print: () => window.print(),
@@ -231,7 +273,11 @@ document.addEventListener('submit', async event => {
       render();
       notify('Preferencias guardadas.');
     }
-  } catch (error) { notify(error.message); }
+  } catch (error) {
+    if (dialog.open) dialog.close();
+    render();
+    notify(error.message);
+  }
 });
 
 document.addEventListener('change', async event => {

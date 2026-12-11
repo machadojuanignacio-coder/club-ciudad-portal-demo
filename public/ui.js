@@ -1,3 +1,4 @@
+import { openLedger, pendingCount, previewDues } from './treasury.js';
 import { activities, legacyBase, members, news, notices, official } from './data.js';
 import { activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
 
@@ -186,6 +187,8 @@ function searchPage(query) {
 export function pageHtml(page, id, state, facility) {
   const data = current(state);
   switch (page) {
+    case 'familia': return familyPage(state);
+    case 'tesoreria': return treasuryPage(state,id);
     case 'inicio': return home(state);
     case 'cuenta': return account(state);
     case 'comprobantes': return receipts(state,id);
@@ -205,4 +208,59 @@ export function pageHtml(page, id, state, facility) {
       (data.read.includes(item.id)?status('Leído'):action('read','Marcar leído',item.id,'quiet'))+'</div>','avisos')).join('')) : empty('No hay avisos con tus preferencias actuales.'));
     default: return heading('Página no disponible','Volvé al inicio para elegir otra sección.',link('inicio','Volver al inicio'));
   }
+}
+
+function familyPage(state) {
+  const debt = members.reduce((sum,member) => sum + total(current(state,member.id).charges),0);
+  const people = members.map(member => {
+    const account = current(state,member.id);
+    const activitiesText = activities.filter(activity => account.enrollments.includes(activity.id)).map(activity=>activity.title).join(' · ');
+    const dates = account.charges.map(item => item.due).sort();
+    const due = dates[0];
+    return card(member.name,status(member.category)+'<p>'+member.number+'</p>'+
+      '<div class="balance"><div><small>Saldo pendiente</small><strong class="amount">'+currency(total(account.charges))+'</strong></div>'+
+      (due ? status(due < today() ? 'Vencido' : 'A pagar','amber') : status('Al día','green'))+'</div>'+
+      (due ? '<p>Primer vencimiento · '+formatDay(due)+'</p>' : '')+
+      '<p>'+escapeHtml(activitiesText || 'Sin actividades')+'</p>'+
+      '<div class="actions">'+action('member-account','Ver cuenta',member.id,'primary')+action('member-turns','Ver turnos',member.id)+'</div>');
+  }).join('');
+  return heading('Mi familia','Saldo total pendiente · '+currency(debt),link('inicio','Inicio'))+
+    '<div class="grid cards">'+people+'</div>';
+}
+
+function ledgerSummary(entries) {
+  const gross = entries.reduce((sum,item)=>sum+item.gross,0);
+  const net = entries.reduce((sum,item)=>sum+(item.net || 0),0);
+  const fees = entries.reduce((sum,item)=>sum+(item.fee || 0),0);
+  return '<div class="figures">'+[['Cobros brutos',gross],['Descuentos informados',fees],['Neto informado',net]].map(([label,value])=>
+    '<div><small>'+label+'</small><strong>'+currency(value)+'</strong></div>').join('')+'</div>';
+}
+
+function treasuryPage(state,id) {
+  const batches = state.closings || [];
+  const batch = batches.find(item => String(item.id) === id);
+  if (id && !batch) return heading('Cierre no disponible','Consultá el historial de este navegador.',link('tesoreria','Volver'));
+  const entries = batch ? batch.entries : openLedger(state);
+  const outstanding = entries.filter(item=>item.difference !== 0).length;
+  const rows = entries.map(item => {
+    const detail = item.difference == null ? 'Ingresá el neto y los descuentos' :
+      'Neto '+currency(item.net)+' · Descuentos '+currency(item.fee)+(item.difference ? ' · Diferencia '+currency(item.difference) : '');
+    return '<div class="ledger-row"><div><strong>'+escapeHtml(item.member)+' · '+currency(item.gross)+'</strong><p>'+formatDay(item.date)+' · '+escapeHtml(item.receipt)+'</p><p>'+detail+'</p></div>'+
+      '<div class="actions">'+status(item.status,item.difference === 0 ? 'green' : item.difference == null ? 'amber' : 'red')+
+      (batch ? '' : action('review','Revisar',item.key))+'</div></div>';
+  }).join('');
+  const title = batch ? 'Cierre '+batch.id : 'Tesorería';
+  const subtitle = batch ? 'Lote cerrado el '+formatDay(batch.date) : 'Simulación local · '+pendingCount(state)+' órdenes pendientes de confirmación';
+  const header = heading(title,subtitle,batch ? link('tesoreria','Volver a Tesorería') : link('familia','Ver familia'));
+  const table = card(batch ? 'Cobros incluidos' : 'Cobros por conciliar',
+    (rows || empty('El próximo pago aprobado aparecerá acá.'))+
+    '<div class="actions">'+(entries.length ? action('ledger-csv','Descargar CSV',id) : '')+
+    (!batch && entries.length && !outstanding ? action('close-batch','Cerrar lote','','primary') : '')+
+    (batch ? action('print','Imprimir cierre') : '')+'</div>'+
+    (outstanding ? '<p>Para cerrar, faltan revisar o corregir '+outstanding+' movimientos.</p>' : ''));
+  const history = batches.map(item=>row('Cierre '+item.id,formatDay(item.date)+' · '+item.entries.length+' cobros',link('tesoreria/'+item.id,'Ver cierre'))).join('');
+  const dues = previewDues(state);
+  const billing = card('Cuotas de la familia','<p>Próximo período · '+dues.period+'</p><p>'+members.length+' integrantes · '+currency(total(dues.items))+'</p>'+action('issue-dues','Revisar liquidación',dues.period));
+  return header+'<div class="stack">'+ledgerSummary(entries)+table+
+    (batch ? '' : '<div class="grid cards">'+billing+card('Historial de cierres',history || empty('Todavía no hay cierres.'))+'</div>')+'</div>';
 }

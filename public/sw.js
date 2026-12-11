@@ -1,6 +1,6 @@
-const VERSION = 'ccba-portal-v2';
+const VERSION = 'ccba-portal-v3';
 const SHELL = [
-  './', './index.html', './styles.css', './app.js', './domain.js', './data.js', './ui.js',
+  './', './index.html', './styles.css', './app.js', './domain.js', './data.js', './ui.js', './treasury.js',
   './manifest.webmanifest', './assets/escudo-ccba.png', './assets/icon-192.png',
   './assets/icon-512.png', './assets/maskable-512.png'
 ].map(path => new URL(path, self.registration.scope).href);
