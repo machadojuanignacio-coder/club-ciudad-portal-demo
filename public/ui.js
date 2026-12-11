@@ -1,0 +1,171 @@
+import { activities, legacyBase, members, news, notices, official } from './data.js';
+import { activityPaymentStatus, current, currency, formatDay, isSlotOccupied, makeSlots, matches, today, total } from './domain.js';
+
+const paths = {
+  inicio:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
+  cuenta:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/>',
+  actividades:'<path d="M3 9v6m4-9v12m10-12v12m4-9v6M7 12h10"/>',
+  turnos:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
+  noticias:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 4h8m-8 4h5"/>',
+  perfil:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+  avisos:'<path d="M18 8a6 6 0 1 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9m-8 12a2 2 0 0 0 4 0"/>',
+  buscar:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
+  debito:'<path d="M5 9a7 7 0 0 1 13-2l2 3M20 5v5h-5m4 5a7 7 0 0 1-13 2l-2-3m0 5v-5h5"/>',
+  comprobantes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/>'
+};
+export const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths[name] + '</svg>';
+export const escapeHtml = input => String(input ?? '').replace(/[&<>"']/g, letter => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[letter]);
+const nav = [['inicio','Inicio'],['cuenta','Mi cuenta'],['actividades','Actividades'],['turnos','Turnos'],['noticias','Noticias'],['perfil','Mi perfil']];
+const parent = {comprobantes:'cuenta',pagos:'cuenta',debito:'cuenta',inscripciones:'actividades',avisos:'perfil',buscar:'inicio'};
+export const navLinks = (page, mobile = false) => nav.slice(0,mobile ? 5 : nav.length).map(([id,label]) =>
+  '<a href="#'+id+'" '+((parent[page] || page) === id ? 'aria-current="page"' : '')+'>'+icon(id)+'<span>'+label+'</span></a>'
+).join('');
+export const link = (page, label, kind = 'secondary') => '<a class="button '+kind+'" href="#'+page+'">'+label+'</a>';
+export function external(route = 'inicio', label = 'Abrir en el portal oficial') {
+  return '<a class="button secondary" href="'+legacyBase+official[route]+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
+}
+const box = name => '<span class="iconbox">'+icon(name)+'</span>';
+const action = (name, label, value = '', kind = 'secondary') => '<button class="button '+kind+'" data-action="'+name+'" data-value="'+escapeHtml(value)+'" type="button">'+label+'</button>';
+const heading = (title, detail, actions = '') => '<header class="page-heading"><div><h1>'+title+'</h1><p>'+detail+'</p></div>'+actions+'</header>';
+const empty = text => '<p class="empty">'+text+'</p>';
+const status = (text, kind = '') => '<span class="badge '+kind+'">'+text+'</span>';
+const row = (label, detail, right = '', symbol = '') => '<div class="item">'+(symbol ? box(symbol) : '')+'<div class="item-label"><strong>'+label+'</strong><p>'+detail+'</p></div>'+right+'</div>';
+const list = rows => '<div class="list">'+rows+'</div>';
+const card = (title, body) => '<section class="panel"><h2>'+title+'</h2>'+body+'</section>';
+
+function home(state) {
+  const account = current(state);
+  const firstName = members.find(member => member.id === state.memberId).name.split(' ')[0];
+  const due = account.charges.map(charge => charge.due).sort()[0];
+  const upcoming = account.reservations.filter(booking => booking.date >= today()).sort((a,b) => a.id.localeCompare(b.id))[0];
+  return '<section class="hero"><span class="hero-rings" aria-hidden="true"></span><div><span class="eyebrow">Portal de socios</span><h1>Hola, '+firstName+'</h1><p>Organizá tu cuenta y tus actividades del club.</p></div><form id="search-form" class="search">'+icon('buscar')+'<input name="q" aria-label="Buscar en el portal" placeholder="Buscar actividades, turnos o noticias" required maxlength="80"><button class="button primary">Buscar</button></form></section>'+
+    '<div class="grid split"><div>'+
+    card('Mi cuenta','<div class="balance"><div><p class="muted">Saldo pendiente</p><strong class="amount">'+currency(total(account.charges))+'</strong><p class="muted">'+(due ? 'Próximo vencimiento · '+formatDay(due) : 'Tu cuenta demo está al día.')+'</p></div>'+
+      status(due ? 'Saldo pendiente' : 'Al día',due ? 'amber' : 'green')+'</div><div class="actions">'+link('cuenta','Ver cuenta','primary')+link('comprobantes','Comprobantes')+'</div>')+
+    '<section class="shortcuts"><h2>Accesos rápidos</h2><div class="tiles">'+[['actividades','actividades','Actividades'],['inscripciones','perfil','Mis inscripciones'],['turnos','turnos','Reservar turno'],['debito','debito','Débito automático']].map(([page,symbol,label])=>'<a href="#'+page+'">'+box(symbol)+label+'</a>').join('')+'</div></section></div>'+
+    '<div class="stack">'+card('Próximo turno',upcoming ? list(row(upcoming.facility,formatDay(upcoming.date)+' · '+upcoming.time,link('turnos','Ver turnos'),'turnos')) : empty('Todavía no tenés reservas.')+link('turnos','Ver disponibilidad'))+
+    card('Novedades del club',list(news.slice(0,2).map(item => row(item.title,item.category,link('noticias/'+item.id,'Leer'),'noticias')).join(''))+link('noticias','Ver todas las novedades'))+'</div></div>';
+}
+
+function account(state) {
+  const {charges} = current(state);
+  return heading('Mi cuenta','Consultá vencimientos, pagos y comprobantes.',external('cuenta'))+
+    '<div class="grid split">'+card('Cargos pendientes',charges.length ?
+      '<form id="pay-form"><div class="list">'+charges.map(charge => '<label class="item check"><input type="checkbox" name="charge" value="'+escapeHtml(charge.id)+'" checked><span class="item-label"><strong>'+escapeHtml(charge.label)+'</strong><small>Vence el '+formatDay(charge.due)+'</small></span><strong>'+currency(charge.amount)+'</strong></label>').join('')+
+      '</div><div class="pay-summary"><span>Total seleccionado</span><strong id="selection-total">'+currency(total(charges))+'</strong></div><button class="button primary">Simular pago</button></form>' :
+      empty('No hay cargos pendientes para este integrante.'))+
+    card('Gestiones de cuenta',list(row('Comprobantes','Detalle de pagos registrados.',link('comprobantes','Abrir'),'comprobantes')+
+      row('Pagos online','Consultá movimientos y estados.',link('pagos','Abrir'),'cuenta')+
+      row('Débito automático','Consultá el estado de adhesión.',link('debito','Abrir'),'debito')))+'</div>';
+}
+
+function receipts(state, id = '') {
+  const receiptList = current(state).receipts;
+  if (id) {
+    const receipt = receiptList.find(item => item.id === id);
+    if (!receipt) return heading('Comprobante no disponible','Consultá los comprobantes del integrante seleccionado.',link('comprobantes','Volver'));
+    return heading('Comprobante '+escapeHtml(receipt.id),'Emisión demo · '+formatDay(receipt.date),link('comprobantes','Volver'))+
+      '<div class="narrow">'+card('Detalle del pago', list(receipt.items.map(item=>row(escapeHtml(item.label),'', '<strong>'+currency(item.amount)+'</strong>')).join(''))+
+      '<div class="pay-summary"><span>Total</span><strong>'+currency(total(receipt.items))+'</strong></div><div class="actions">'+action('print','Imprimir comprobante')+'</div>')+'</div>';
+  }
+  return heading('Comprobantes','Historial del integrante seleccionado.',external('comprobantes'))+
+    card('Pagos registrados',receiptList.length ? list(receiptList.map(receipt => row(escapeHtml(receipt.id),formatDay(receipt.date)+' · '+currency(total(receipt.items)),link('comprobantes/'+encodeURIComponent(receipt.id),'Ver detalle'),'comprobantes')).join(''))+action('csv','Descargar historial CSV') : empty('Todavía no hay comprobantes.'));
+}
+
+function activityPage(state, enrolledOnly) {
+  const data = current(state);
+  const {enrollments} = data;
+  const visible = enrolledOnly ? activities.filter(item => enrollments.includes(item.id)) : activities;
+  return heading(enrolledOnly ? 'Mis inscripciones' : 'Actividades',enrolledOnly ? 'Disciplinas registradas para este integrante.' : 'Consultá horarios, aranceles y disciplinas.',external(enrolledOnly ? 'inscripciones' : 'actividades'))+
+    '<div class="section-actions">'+link(enrolledOnly ? 'actividades' : 'inscripciones',enrolledOnly ? 'Ver todas las actividades' : 'Mis inscripciones')+'</div>'+
+    (visible.length ? '<div class="grid cards">'+visible.map(item => {
+      const enrolled = enrollments.includes(item.id);
+      const payment = activityPaymentStatus(data,item.id);
+      const paymentLink = {pending:link('cuenta','Ver cargo'),paid:status('Arancel del mes pagado','green'),new:action('activity-charge','Preparar pago demo',item.id)};
+      return card(item.title,status(item.category)+'<p>'+item.schedule+'</p><p class="fee">'+currency(item.fee)+'</p><div class="actions">'+
+        action('enrollment',enrolled ? 'Quitar inscripción demo' : 'Inscribirme en demo',item.id,enrolled ? 'secondary' : 'primary')+
+        (enrolled ? paymentLink[payment] : '')+'</div>');
+    }).join('')+'</div>' : empty('Todavía no hay inscripciones para este integrante.'));
+}
+
+function bookings(state, facility) {
+  const account = current(state);
+  const day = today();
+  const slots = makeSlots(day);
+  const facilities = [...new Set(slots.map(slot => slot.facility))];
+  const visible = slots.filter(slot => !facility || facility === slot.facility);
+  const reservations = account.reservations.filter(item => item.date >= day).sort((a,b) => a.id.localeCompare(b.id));
+  return heading('Turnos e invitados','Consultá horarios y organizá tus reservas.',external('turnos'))+
+    '<div class="grid split">'+card('Disponibilidad','<label class="field">Instalación<select id="facility"><option value="">Todas las instalaciones</option>'+facilities.map(item=>'<option '+(item===facility?'selected':'')+'>'+item+'</option>').join('')+'</select></label>'+
+    list(visible.map(slot => row(slot.facility,formatDay(slot.date)+' · '+slot.time+' a '+slot.end,isSlotOccupied(state,slot.id) ? status('Ocupado') : action('book','Reservar',slot.id,'primary'),'turnos')).join('')))+
+    card('Mis reservas',reservations.length ? list(reservations.map(item => '<div class="reservation">'+row(item.facility,formatDay(item.date)+' · '+item.time+(item.guest ? ' · Invitado: '+escapeHtml(item.guest) : ''),'','turnos')+
+      '<div class="actions">'+action('calendar','Agregar al calendario',item.id)+(item.date>day ? action('cancel','Cancelar turno',item.id,'quiet') : '')+'</div></div>').join('')) : empty('Todavía no tenés reservas para los próximos días.'))+'</div>';
+}
+
+function newsPage(state, id, savedOnly) {
+  const {saved} = current(state);
+  const article = news.find(item => item.id === id);
+  if (id && !article) return heading('Novedad no disponible','Esta noticia ya no está en la demostración.',link('noticias','Volver'));
+  if (article) return heading(article.title,article.category,link('noticias','Volver a noticias'))+
+    '<div class="narrow">'+card('Detalle','<p>'+article.body+'</p><div class="actions">'+action('save-article',saved.includes(id) ? 'Quitar de guardados' : 'Guardar noticia',id)+
+    (id==='contacto' ? '<a class="button secondary" href="https://clubciudad.org.ar/" target="_blank" rel="noopener noreferrer">Sitio institucional</a>' : '')+'</div>')+'</div>';
+  const visible = savedOnly ? news.filter(item => saved.includes(item.id)) : news;
+  return heading('Noticias','Novedades, actividades y servicios del club.',external('noticias'))+
+    '<div class="section-actions">'+link(savedOnly ? 'noticias' : 'noticias/guardadas',savedOnly ? 'Ver todas' : 'Ver guardadas')+'</div>'+
+    (visible.length ? '<div class="grid cards">'+visible.map(item => card(item.title,status(item.category)+'<p>'+item.summary+'</p><div class="actions">'+link('noticias/'+item.id,'Leer noticia')+
+      action('save-article',saved.includes(item.id) ? 'Quitar de guardados' : 'Guardar noticia',item.id,'quiet')+'</div>')).join('')+'</div>' : empty('Todavía no guardaste ninguna noticia.'));
+}
+
+function profile(state) {
+  const account = current(state);
+  const member = members.find(item => item.id === state.memberId);
+  return heading('Mi perfil',member.category+' · '+member.number,external('perfil'))+
+    '<div class="grid split">'+card('Datos de contacto','<form id="profile-form"><label class="field">Correo de ejemplo<input name="email" type="email" value="'+escapeHtml(account.contact.email)+'" required maxlength="100"></label>'+
+      '<label class="field">Teléfono de ejemplo<input name="phone" type="tel" value="'+escapeHtml(account.contact.phone)+'" required maxlength="28" pattern="[+0-9 ()-]{6,28}"></label>'+
+      '<button class="button primary">Guardar en la demo</button></form>')+
+    '<div class="stack">'+card('Preferencias de avisos','<form id="preferences-form"><label class="option"><input name="account" type="checkbox" '+(account.preferences.account?'checked':'')+'> Avisos de cuenta</label>'+
+      '<label class="option"><input name="news" type="checkbox" '+(account.preferences.news?'checked':'')+'> Novedades del club</label><button class="button primary">Guardar preferencias</button></form>')+
+      card('Acceso al club','<div class="actions">'+external('clave','Cambiar contraseña')+external('inicio','Ingresar al portal oficial')+'</div>')+'</div></div>';
+}
+
+export function activeNotices(account) {
+  return notices.filter(item => item.id === 'cuota' ? account.preferences.account : account.preferences.news);
+}
+
+function searchPage(query) {
+  const entries = [
+    ...nav.map(([route,title])=>({route,title,summary:'Sección del portal'})),
+    ...activities.map(item=>({route:'actividades',title:item.title,summary:'Actividad · '+item.category})),
+    ...news.map(item=>({route:'noticias/'+item.id,title:item.title,summary:item.summary})),
+    {route:'comprobantes',title:'Comprobantes de pago',summary:'Mi cuenta'},
+    {route:'debito',title:'Débito automático',summary:'Mi cuenta'}
+  ].filter(item => query && matches(query,item.title,item.summary));
+  return heading('Buscar en el portal','Encontrá secciones, actividades o novedades.',link('inicio','Volver al inicio'))+
+    '<div class="narrow">'+card('Resultados','<form id="search-form" class="search">'+icon('buscar')+'<input name="q" aria-label="Buscar en el portal" value="'+escapeHtml(query)+'" maxlength="80" required><button class="button primary">Buscar</button></form>'+
+    (entries.length ? list(entries.map(item => row(item.title,item.summary,link(item.route,'Abrir'))).join('')) : empty(query ? 'No encontramos resultados para esa búsqueda.' : 'Ingresá una palabra para buscar.')))+'</div>';
+}
+
+export function pageHtml(page, id, state, facility) {
+  const data = current(state);
+  switch (page) {
+    case 'inicio': return home(state);
+    case 'cuenta': return account(state);
+    case 'comprobantes': return receipts(state,id);
+    case 'actividades': return activityPage(state,false);
+    case 'inscripciones': return activityPage(state,true);
+    case 'turnos': return bookings(state,facility);
+    case 'noticias': return newsPage(state,id==='guardadas'?'':id,id==='guardadas');
+    case 'perfil': return profile(state);
+    case 'buscar': return searchPage(id);
+    case 'pagos': return heading('Pagos online','Estado de las operaciones registradas.',external('pagos'))+
+      card('Operaciones demo',data.receipts.length ? list(data.receipts.map(item => row(escapeHtml(item.id),formatDay(item.date)+' · '+currency(total(item.items)),status('Registrado','green'))).join('')) : empty('Todavía no hay operaciones.'));
+    case 'debito': return heading('Débito automático','Consultá la adhesión del integrante seleccionado.',external('debito'))+
+      '<div class="narrow">'+card('Estado de adhesión',status(data.debit?'Activo en demo':'Sin adhesión',data.debit?'green':'')+
+      '<p>La adhesión real se gestiona desde el portal oficial.</p><div class="actions">'+action('debit',data.debit?'Simular baja':'Simular adhesión','','primary')+'</div>')+'</div>';
+    case 'avisos': return heading('Notificaciones','Avisos del integrante seleccionado.',external('avisos'))+
+      card('Bandeja',activeNotices(data).length ? '<div class="section-actions">'+action('all-read','Marcar todo como leído')+'</div>'+
+      list(activeNotices(data).map(item => row(item.title,item.detail,'<div class="actions">'+link(item.route,'Ver')+
+      (data.read.includes(item.id)?status('Leído'):action('read','Marcar leído',item.id,'quiet'))+'</div>','avisos')).join('')) : empty('No hay avisos con tus preferencias actuales.'));
+    default: return heading('Página no disponible','Volvé al inicio para elegir otra sección.',link('inicio','Volver al inicio'));
+  }
+}

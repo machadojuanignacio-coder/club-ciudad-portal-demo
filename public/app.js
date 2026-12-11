@@ -1,0 +1,275 @@
+import { members, news, notices } from './data.js';
+import {
+  STORAGE_KEY, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
+  payDemo, readStored, receiptCsv, reserveDemo, toggleEnrollment, total
+} from './domain.js';
+import { activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
+
+const main = document.querySelector('#contenido');
+const memberSelect = document.querySelector('#member');
+const desktop = document.querySelector('#desktop');
+const mobile = document.querySelector('#mobile');
+const bell = document.querySelector('#bell');
+const dialog = document.querySelector('#dialog');
+const toast = document.querySelector('#toast');
+let storage;
+try { storage = window.localStorage; } catch { storage = null; }
+let state = readStored(storage) || makeDemo();
+let facility = '';
+let installPrompt;
+let modalSubmit;
+let toastTimer;
+
+memberSelect.innerHTML = members.map(member => '<option value="'+member.id+'">'+member.name+'</option>').join('');
+document.querySelector('#footer').innerHTML = '<p>Demostración con datos ficticios.</p><div class="actions"><a href="#perfil" class="button quiet">Mi perfil</a><button type="button" class="button quiet" data-action="install">Instalar app</button>'+external('inicio','Portal oficial')+'</div>';
+document.querySelector('#portal-note').innerHTML = '<div class="portal-note"><strong>Modo demostración</strong><p>Los cambios quedan en este navegador.</p>'+external('inicio','Portal oficial')+'</div>';
+
+function route() {
+  const [page,id = ''] = location.hash.slice(1).split('/');
+  try { return [page === 'contenido' || !page ? 'inicio' : page,decodeURIComponent(id)]; }
+  catch { return ['inicio','']; }
+}
+
+function render(focus = false) {
+  const [page,id] = route();
+  memberSelect.value = state.memberId;
+  desktop.innerHTML = navLinks(page);
+  mobile.innerHTML = navLinks(page,true);
+  const unread = activeNotices(current(state)).filter(item => !current(state).read.includes(item.id)).length;
+  bell.innerHTML = icon('avisos') + (unread ? '<span class="count" aria-hidden="true">'+unread+'</span>' : '');
+  bell.setAttribute('aria-label','Notificaciones'+(unread ? ', '+unread+' sin leer' : ''));
+  main.innerHTML = pageHtml(page,id,state,facility);
+  const title = main.querySelector('h1')?.textContent || 'Portal de socios';
+  document.title = title + ' · Club Ciudad';
+  if (focus) {
+    main.focus({preventScroll:true});
+    window.scrollTo({top:0});
+  }
+}
+
+function notify(message) {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  toast.hidden = false;
+  toastTimer = setTimeout(() => {toast.hidden = true;}, 5800);
+}
+
+async function update(change) {
+  const commit = () => {
+    const durable = readStored(storage);
+    const draft = structuredClone(durable || state);
+    const result = change(draft);
+    try {
+      storage?.setItem(STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      storage = null;
+    }
+    state = draft;
+    return result;
+  };
+  return navigator.locks ? navigator.locks.request(STORAGE_KEY, commit) : commit();
+}
+
+function modal(title, markup, onSubmit, label = 'Confirmar', memberId = state.memberId) {
+  dialog.innerHTML = '<form id="modal-form"><h2 id="dialog-title">'+title+'</h2>'+markup+
+    '<div class="actions"><button class="button secondary" type="button" data-action="close-dialog">'+(onSubmit?'Volver':'Cerrar')+'</button>'+
+    (onSubmit ? '<button class="button primary">'+label+'</button>' : '')+'</div></form>';
+  modalSubmit = onSubmit ? values => update(draft => onSubmit(draft,memberId,values)) : null;
+  dialog.showModal();
+}
+
+function download(filename, mime, contents) {
+  const url = URL.createObjectURL(new Blob([contents],{type:mime}));
+  const element = document.createElement('a');
+  element.href = url;
+  element.download = filename;
+  document.body.append(element);
+  element.click();
+  element.remove();
+  setTimeout(() => URL.revokeObjectURL(url),3000);
+}
+
+const actions = {
+  'close-dialog': () => dialog.close(),
+  install: () => installApp(),
+  print: () => window.print(),
+  csv: () => download('comprobantes-demo.csv','text/csv;charset=utf-8',receiptCsv(current(state).receipts)),
+  calendar: id => {
+    const booking = current(state).reservations.find(item => item.id === id);
+    if (booking) download('turno-club-ciudad-demo.ics','text/calendar;charset=utf-8',calendarFile(booking));
+  },
+  book: id => {
+    const slot = makeSlots().find(item => item.id === id);
+    if (!slot) return notify('Volvé a consultar la disponibilidad.');
+    modal('Reservar turno demo','<p>'+slot.facility+' · '+formatDay(slot.date)+' · '+slot.time+'</p>'+
+      '<label class="field">Nombre de invitado de ejemplo (opcional)<input name="guest" maxlength="60"></label>',
+    (draft,memberId,values) => {
+      reserveDemo(draft,memberId,id,values.get('guest'));
+      return 'Reserva demo confirmada.';
+    },'Confirmar reserva');
+  },
+  cancel: id => modal('Cancelar reserva demo','<p>El turno volverá a estar disponible en la demostración.</p>',
+    (draft,memberId) => {
+      cancelReservation(draft,memberId,id);
+      return 'Reserva demo cancelada.';
+    },'Cancelar turno'),
+  enrollment: id => modal('Cambiar inscripción demo','<p>El cambio se aplica al integrante seleccionado.</p>',(draft,memberId) =>
+    toggleEnrollment(current(draft,memberId),id) ? 'Inscripción demo registrada.' : 'Inscripción demo dada de baja.'),
+  'activity-charge': id => modal('Preparar pago de actividad','<p>Se agregará el arancel del mes al saldo de la cuenta demo.</p>',(draft,memberId)=>{
+    addActivityCharge(current(draft,memberId),id);
+    return {message:'Arancel demo agregado.',route:'cuenta'};
+  },'Agregar a mi cuenta'),
+  debit: () => modal('Débito automático','<p>La simulación usa la cuenta de ejemplo.</p>',(draft,memberId)=>{
+    const account = current(draft,memberId);
+    account.debit = !account.debit;
+    return account.debit ? 'Adhesión demo activada.' : 'Adhesión demo dada de baja.';
+  }),
+  'save-article': async id => {
+    if (!news.some(item => item.id === id)) return;
+    const selected = state.memberId;
+    const saved = await update(draft => {
+      const account = current(draft,selected);
+      const exists = account.saved.includes(id);
+      account.saved = exists ? account.saved.filter(item=>item!==id) : [...account.saved,id];
+      return !exists;
+    });
+    render();
+    notify(saved ? 'Noticia guardada.' : 'Noticia quitada de guardados.');
+  },
+  read: async id => {
+    if (!notices.some(item => item.id === id)) return;
+    const selected = state.memberId;
+    await update(draft => {
+      const account = current(draft,selected);
+      account.read = [...new Set([...account.read,id])];
+    });
+    render();
+    notify('Aviso marcado como leído.');
+  },
+  'all-read': async () => {
+    const selected = state.memberId;
+    await update(draft => {
+      const account = current(draft,selected);
+      account.read = [...new Set([...account.read,...activeNotices(account).map(item => item.id)])];
+    });
+    render();
+    notify('Bandeja marcada como leída.');
+  }
+};
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-action]');
+  if (!button || !actions[button.dataset.action]) return;
+  try { await actions[button.dataset.action](button.dataset.value); }
+  catch (error) { notify(error.message); }
+});
+
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  const values = new FormData(form);
+  const selected = state.memberId;
+  event.preventDefault();
+  try {
+    if (form.id === 'search-form') {
+      const query = String(values.get('q') || '').trim();
+      if (query) location.hash = '#buscar/'+encodeURIComponent(query);
+    }
+    if (form.id === 'pay-form') {
+      const ids = values.getAll('charge');
+      const selectedCharges = current(state).charges.filter(item => ids.includes(item.id));
+      if (!selectedCharges.length) return notify('Seleccioná al menos un cargo.');
+      modal('Confirmar pago demo','<p>'+selectedCharges.length+' cargo(s) · <strong>'+currency(total(selectedCharges))+
+        '</strong></p><p>Se generará un comprobante de ejemplo.</p>',(draft,memberId)=>{
+          const receipt = payDemo(draft,memberId,ids);
+          return {message:'Pago demo registrado.',route:'comprobantes/'+encodeURIComponent(receipt.id)};
+        },'Registrar pago demo');
+    }
+    if (form.id === 'modal-form' && modalSubmit) {
+      if (form.dataset.pending) return;
+      form.dataset.pending = 'true';
+      try {
+        const result = await modalSubmit(values);
+        dialog.close();
+        if (result?.route && selected === state.memberId) location.hash = '#'+result.route;
+        else render();
+        notify(result?.message || result);
+      } finally {
+        delete form.dataset.pending;
+      }
+    }
+    if (form.id === 'profile-form') {
+      await update(draft=> {
+        current(draft,selected).contact = {
+          email:String(values.get('email')).trim(),
+          phone:String(values.get('phone')).trim()
+        };
+      });
+      render();
+      notify('Datos de ejemplo guardados.');
+    }
+    if (form.id === 'preferences-form') {
+      await update(draft=> {
+        current(draft,selected).preferences = {news:values.has('news'),account:values.has('account')};
+      });
+      render();
+      notify('Preferencias guardadas.');
+    }
+  } catch (error) { notify(error.message); }
+});
+
+document.addEventListener('change', async event => {
+  if (event.target === memberSelect) {
+    const id = memberSelect.value;
+    if (members.some(member => member.id === id)) await update(draft => {draft.memberId = id;});
+    if (dialog.open) dialog.close();
+    if (route()[0] === 'comprobantes' && route()[1]) location.hash = '#comprobantes';
+    else render();
+  }
+  if (event.target.id === 'facility') {
+    facility = event.target.value;
+    render();
+    document.querySelector('#facility')?.focus();
+  }
+  if (event.target.name === 'charge') {
+    const form = document.querySelector('#pay-form');
+    const ids = new FormData(form).getAll('charge');
+    document.querySelector('#selection-total').textContent = currency(total(current(state).charges.filter(item=>ids.includes(item.id))));
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  if (dialog.open) dialog.close();
+  render(true);
+});
+window.addEventListener('storage', event => {
+  if (event.key !== STORAGE_KEY) return;
+  const previousMember = state.memberId;
+  state = readStored(storage) || makeDemo();
+  if (dialog.open && previousMember !== state.memberId) dialog.close();
+  render();
+});
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+});
+async function installApp() {
+  if (installPrompt) {
+    await installPrompt.prompt();
+    installPrompt = null;
+  } else if (document.documentElement.dataset.portable) {
+    modal('Instalar Club Ciudad','<p>Para instalar la app, abrí la versión servida desde el proyecto en localhost o en un sitio HTTPS.</p>');
+  } else if (matchMedia('(display-mode: standalone)').matches) {
+    notify('El portal ya está abierto como aplicación.');
+  } else {
+    modal('Instalar Club Ciudad','<p>En iPhone, abrí Compartir en Safari y elegí Agregar a inicio. En Android o computadora, buscá Instalar aplicación en el menú del navegador.</p>');
+  }
+}
+document.querySelector('#install').addEventListener('click', installApp);
+document.querySelector('.skip').addEventListener('click', event => {
+  event.preventDefault();
+  main.focus();
+});
+if (!document.documentElement.dataset.portable && 'serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Modo sin conexión no disponible',error));
+}
+render();

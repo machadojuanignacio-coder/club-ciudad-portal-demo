@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Club Ciudad · Portal de socios",
+  "short_name": "Club Ciudad",
+  "lang": "es-AR",
+  "description": "Portal de socios de Club Ciudad de Buenos Aires",
+  "start_url": "./#inicio",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f9fc",
+  "theme_color": "#edf7fd",
+  "icons": [
+    {"src":"./assets/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./assets/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"./assets/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
