@@ -6,8 +6,8 @@ Primera versión funcional para navegador y como aplicación web instalable (PWA
 
 Abrí Gestion Muni en VS Code o Antigravity. El código del Portal de socios está en `public/` y la aplicación Club Ciudad Gestión para Windows se prepara en `desktop/`.
 
-- Windows 0.5.1. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
-- Portal de socios 0.5.1. Abrí `entregables/Web/Portal-Socios-0.5.1.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
+- Windows 0.6.0. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
+- Portal de socios 0.6.0. Abrí `entregables/Web/Portal-Socios-0.6.0.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
 - Datos locales de Windows. Las copias del perfil están en `respaldos/`. Los entregables y las copias del perfil quedan fuera de Git.
 
 ## Abrir y probar
@@ -23,6 +23,19 @@ Abrí <http://127.0.0.1:4173>. Para servirlo en un alojamiento estático, la ra�
 
 Para generar una versión de consulta que se abre como archivo HTML, ejecutá `node scripts/build-preview.mjs`. La instalación y el modo offline por caché se comprueban con la versión servida.
 
+## Novedades de 0.6.0
+
+Las ideas se tomaron de otros sistemas de gestión de clubes. El detalle y las fuentes están en `docs/mejoras-0.6.md`.
+
+- **Mi carné**: carné digital con QR del día, estado del socio y carnés de la familia.
+- **Turnos**: grilla de 7 días con 5 canchas y filtro por deporte. Si hay deuda vencida, no se puede reservar.
+- **Beneficios**: convenios de ejemplo para socios.
+- **Comunicados** (Administración): avisos segmentados con conteo de enviados y leídos, más un recordatorio de deuda listo para enviar.
+- **Control de ingreso** (Administración): lectura del QR con lector USB o del número de socio, con resultado verde, amarillo o rojo y registro de lecturas.
+- **Comisión**: recaudación de 6 meses, deuda vencida por antigüedad y cobrabilidad del mes.
+- **Padrón de ejemplo**: en Administración → Resumen, Dirección carga 36 socios ficticios con 6 meses de historia.
+- **Celular**: la cabecera se reordenó para que el selector de socio no se superponga.
+
 ## Funciones disponibles
 
 | Sección | Demostración incluida |
@@ -32,16 +45,19 @@ Para generar una versión de consulta que se abre como archivo HTML, ejecutá `n
 | Pagos online | Consulta de operaciones registradas en la demo |
 | Actividades | Catálogo, horarios, arancel mensual y preparación del pago de una actividad inscripta |
 | Mis inscripciones | Altas y bajas de ejemplo por integrante |
-| Turnos e invitados | Filtro por instalación, reserva, invitado opcional, cancelación y exportación a calendario |
+| Mi carné | Credencial digital con QR del día y estado para ingresar |
+| Turnos e invitados | Grilla de 7 días, filtro por deporte, reserva, invitado opcional, cancelación, exportación a calendario y bloqueo por deuda vencida |
+| Beneficios | Convenios de ejemplo para socios |
 | Débito automático | Consulta del estado y simulación de adhesión o baja |
 | Noticias | Listado, detalle y favoritos por integrante |
-| Avisos | Bandeja, contador de pendientes y preferencias |
+| Avisos | Bandeja con comunicados del club, contador de pendientes y preferencias |
 | Perfil | Cambio local de datos de ejemplo y enlace oficial para la contraseña |
 | Inicio | Selector de integrantes, estado de cuenta, próximo turno, búsqueda y accesos rápidos |
 
 ## Código e integración
 
 - `public/data.js` reúne datos ficticios, novedades de muestra y rutas verificadas del portal vigente.
+- `public/club.js` reúne carné, control de ingreso, comunicados, indicadores y padrón de ejemplo. `public/extras.js` dibuja esas pantallas. `public/qr.js` es qrcode-generator 1.4.4 (MIT).
 - `public/domain.js` contiene reglas de demostración para pagos, aranceles, turnos, búsquedas y exportaciones.
 - `public/ui.js` renderiza las secciones y sus accesos al portal oficial.
 - `public/app.js` maneja navegación, diálogos, almacenamiento local e instalación.

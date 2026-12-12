@@ -2,6 +2,7 @@ import { openLedger, pendingCount, previewDues } from './treasury.js';
 import { legacyBase, news, notices, official } from './data.js';
 import { categories, registry, counterTotals, memberOverview, catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, permitted, today, total } from './domain.js';
 import { family, holder } from './records.js';
+import { accessPage, benefitsPage, boardCharts, bulletinsPage, carnetPage, courtsPage, seedCallout } from './extras.js';
 
 const paths = {
   inicio:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
@@ -13,12 +14,16 @@ const paths = {
   avisos:'<path d="M18 8a6 6 0 1 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9m-8 12a2 2 0 0 0 4 0"/>',
   buscar:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
   debito:'<path d="M5 9a7 7 0 0 1 13-2l2 3M20 5v5h-5m4 5a7 7 0 0 1-13 2l-2-3m0 5v-5h5"/>',
-  comprobantes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/>'
+  comprobantes:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/>',
+  carnet:'<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M6 16a3 3 0 0 1 6 0m3-6h3m-3 3h3"/>',
+  beneficios:'<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3-5 0m5 0c2-4 6-3 5 0"/>',
+  comunicados:'<path d="M4 10v4h3l6 4V6l-6 4zM17 9a4 4 0 0 1 0 6"/>',
+  ingreso:'<path d="M14 4h5v16h-5M10 8l4 4-4 4m4-4H4"/>'
 };
 export const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + paths[name] + '</svg>';
 export const escapeHtml = input => String(input ?? '').replace(/[&<>"']/g, letter => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[letter]);
-const nav = [['inicio','Inicio'],['cuenta','Mi cuenta'],['actividades','Actividades'],['turnos','Turnos'],['noticias','Noticias'],['perfil','Mi perfil']];
-const parent = {comprobantes:'cuenta',pagos:'cuenta',debito:'cuenta',inscripciones:'actividades',avisos:'perfil',buscar:'inicio'};
+const nav = [['inicio','Inicio'],['cuenta','Mi cuenta'],['carnet','Carné'],['turnos','Turnos'],['actividades','Actividades'],['noticias','Noticias'],['perfil','Mi perfil']];
+const parent = {comprobantes:'cuenta',pagos:'cuenta',debito:'cuenta',inscripciones:'actividades',avisos:'perfil',buscar:'inicio',beneficios:'carnet'};
 export const navLinks = (page, mobile = false) => nav.slice(0,mobile ? 5 : nav.length).map(([id,label]) =>
   '<a href="#'+id+'" '+((parent[page] || page) === id ? 'aria-current="page"' : '')+'>'+icon(id)+'<span>'+label+'</span></a>'
 ).join('');
@@ -26,14 +31,14 @@ export const link = (page, label, kind = 'secondary') => '<a class="button '+kin
 export function external(route = 'inicio', label = 'Abrir en el portal oficial') {
   return '<a class="button secondary" href="'+legacyBase+official[route]+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
 }
-const box = name => '<span class="iconbox">'+icon(name)+'</span>';
-const action = (name, label, value = '', kind = 'secondary') => '<button class="button '+kind+'" data-action="'+name+'" data-value="'+escapeHtml(value)+'" type="button">'+label+'</button>';
-const heading = (title, detail, actions = '') => '<header class="page-heading"><div><h1>'+title+'</h1><p>'+detail+'</p></div>'+actions+'</header>';
-const empty = text => '<p class="empty">'+text+'</p>';
-const status = (text, kind = '') => '<span class="badge '+kind+'">'+text+'</span>';
-const row = (label, detail, right = '', symbol = '') => '<div class="item">'+(symbol ? box(symbol) : '')+'<div class="item-label"><strong>'+label+'</strong><p>'+detail+'</p></div>'+right+'</div>';
-const list = rows => '<div class="list">'+rows+'</div>';
-const card = (title, body) => '<section class="panel"><h2>'+title+'</h2>'+body+'</section>';
+export const box = name => '<span class="iconbox">'+icon(name)+'</span>';
+export const action = (name, label, value = '', kind = 'secondary') => '<button class="button '+kind+'" data-action="'+name+'" data-value="'+escapeHtml(value)+'" type="button">'+label+'</button>';
+export const heading = (title, detail, actions = '') => '<header class="page-heading"><div><h1>'+title+'</h1><p>'+detail+'</p></div>'+actions+'</header>';
+export const empty = text => '<p class="empty">'+text+'</p>';
+export const status = (text, kind = '') => '<span class="badge '+kind+'">'+text+'</span>';
+export const row = (label, detail, right = '', symbol = '') => '<div class="item">'+(symbol ? box(symbol) : '')+'<div class="item-label"><strong>'+label+'</strong><p>'+detail+'</p></div>'+right+'</div>';
+export const list = rows => '<div class="list">'+rows+'</div>';
+export const card = (title, body) => '<section class="panel"><h2>'+title+'</h2>'+body+'</section>';
 
 function home(state) {
   const account = current(state);
@@ -45,7 +50,7 @@ function home(state) {
     '<div class="grid split"><div>'+
     card('Mi cuenta','<div class="balance"><div><p class="muted">Saldo pendiente</p><strong class="amount">'+currency(total(account.charges))+'</strong><p class="muted">'+(due ? 'Próximo vencimiento · '+formatDay(due) : 'Tu cuenta demo está al día.')+'</p></div>'+
       status(due ? 'Saldo pendiente' : 'Al día',due ? 'amber' : 'green')+'</div><div class="actions">'+link('cuenta','Ver cuenta','primary')+link('comprobantes','Comprobantes')+(pending ? link('pagos', pending === 1 ? '1 pago en proceso' : pending+' pagos en proceso') : '')+'</div>')+
-    '<section class="shortcuts"><h2>Accesos rápidos</h2><div class="tiles">'+[['actividades','actividades','Actividades'],['inscripciones','perfil','Mis inscripciones'],['turnos','turnos','Reservar turno'],['debito','debito','Débito automático']].map(([page,symbol,label])=>'<a href="#'+page+'">'+box(symbol)+label+'</a>').join('')+'</div></section></div>'+
+    '<section class="shortcuts"><h2>Accesos rápidos</h2><div class="tiles">'+[['carnet','carnet','Mi carné digital'],['turnos','turnos','Reservar turno'],['actividades','actividades','Actividades'],['beneficios','beneficios','Beneficios'],['inscripciones','perfil','Mis inscripciones'],['debito','debito','Débito automático']].map(([page,symbol,label])=>'<a href="#'+page+'">'+box(symbol)+label+'</a>').join('')+'</div></section></div>'+
     '<div class="stack">'+card('Próximo turno',upcoming ? list(row(upcoming.facility,formatDay(upcoming.date)+' · '+upcoming.time,link('turnos','Ver turnos'),'turnos')) : empty('Todavía no tenés reservas.')+link('turnos','Ver disponibilidad'))+
     card('Novedades del club',list(news.slice(0,2).map(item => row(item.title,item.category,link('noticias/'+item.id,'Leer'),'noticias')).join(''))+link('noticias','Ver todas las novedades'))+'</div></div>';
 }
@@ -130,20 +135,6 @@ function activityPage(state, enrolledOnly) {
     }).join('')+'</div>' : empty('Todavía no hay inscripciones para este integrante.'));
 }
 
-function bookings(state, facility) {
-  const account = current(state);
-  const day = today();
-  const slots = makeSlots(day);
-  const facilities = [...new Set(slots.map(slot => slot.facility))];
-  const visible = slots.filter(slot => !facility || facility === slot.facility);
-  const reservations = account.reservations.filter(item => item.date >= day).sort((a,b) => a.id.localeCompare(b.id));
-  return heading('Turnos e invitados','Consultá horarios y organizá tus reservas.',external('turnos'))+
-    '<div class="grid split">'+card('Disponibilidad','<label class="field">Instalación<select id="facility"><option value="">Todas las instalaciones</option>'+facilities.map(item=>'<option '+(item===facility?'selected':'')+'>'+item+'</option>').join('')+'</select></label>'+
-    list(visible.map(slot => row(slot.facility,formatDay(slot.date)+' · '+slot.time+' a '+slot.end,isSlotOccupied(state,slot.id) ? status('Ocupado') : action('book','Reservar',slot.id,'primary'),'turnos')).join('')))+
-    card('Mis reservas',reservations.length ? list(reservations.map(item => '<div class="reservation">'+row(item.facility,formatDay(item.date)+' · '+item.time+(item.guest ? ' · Invitado: '+escapeHtml(item.guest) : ''),'','turnos')+
-      '<div class="actions">'+action('calendar','Agregar al calendario',item.id)+(item.date>day ? action('cancel','Cancelar turno',item.id,'quiet') : '')+'</div></div>').join('')) : empty('Todavía no tenés reservas para los próximos días.'))+'</div>';
-}
-
 function newsPage(state, id, savedOnly) {
   const {saved} = current(state);
   const article = news.find(item => item.id === id);
@@ -171,7 +162,8 @@ function profile(state) {
 }
 
 export function activeNotices(account) {
-  return notices.filter(item => item.id === 'cuota' ? account.preferences.account : account.preferences.news);
+  const inbox = (account.inbox || []).filter(item => item.kind === 'cuenta' ? account.preferences.account : true);
+  return inbox.concat(notices.filter(item => item.id === 'cuota' ? account.preferences.account : account.preferences.news));
 }
 
 function searchPage(query,state) {
@@ -197,7 +189,9 @@ export function pageHtml(page, id, state, facility, role = 'direccion') {
     case 'comprobantes': return receipts(state,id);
     case 'actividades': return activityPage(state,false);
     case 'inscripciones': return activityPage(state,true);
-    case 'turnos': return bookings(state,facility);
+    case 'turnos': return courtsPage(state,facility,id);
+    case 'carnet': return carnetPage(state);
+    case 'beneficios': return benefitsPage(state);
     case 'noticias': return newsPage(state,id==='guardadas'?'':id,id==='guardadas');
     case 'perfil': return profile(state);
     case 'comision': return boardPage(state,id);
@@ -207,10 +201,13 @@ export function pageHtml(page, id, state, facility, role = 'direccion') {
     case 'debito': return heading('Débito automático','Consultá la adhesión del integrante seleccionado.',external('debito'))+
       '<div class="narrow">'+card('Estado de adhesión',status(data.debit?'Activo en demo':'Sin adhesión',data.debit?'green':'')+
       '<p>La adhesión real se gestiona desde el portal oficial.</p><div class="actions">'+action('debit',data.debit?'Simular baja':'Simular adhesión','','primary')+'</div>')+'</div>';
-    case 'avisos': return heading('Notificaciones','Avisos del integrante seleccionado.',external('avisos'))+
-      card('Bandeja',activeNotices(data).length ? '<div class="section-actions">'+action('all-read','Marcar todo como leído')+'</div>'+
-      list(activeNotices(data).map(item => row(item.title,item.detail,'<div class="actions">'+link(item.route,'Ver')+
-      (data.read.includes(item.id)?status('Leído'):action('read','Marcar leído',item.id,'quiet'))+'</div>','avisos')).join('')) : empty('No hay avisos con tus preferencias actuales.'));
+    case 'avisos': {
+      const inbox = activeNotices(data);
+      return heading('Notificaciones','Avisos y comunicados del integrante seleccionado.',external('avisos'))+
+      card('Bandeja',inbox.length ? '<div class="section-actions">'+action('all-read','Marcar todo como leído')+'</div>'+
+      list(inbox.map(item => row((data.read.includes(item.id)?'':'<span class="dot" aria-label="Sin leer"></span>')+escapeHtml(item.title),escapeHtml(item.detail)+(item.at ? ' · '+localTime(item.at) : ''),'<div class="actions">'+(item.route ? link(item.route,'Ver') : '')+
+      (data.read.includes(item.id)?status('Leído'):action('read','Marcar leído',item.id,'quiet'))+'</div>',item.kind === 'cuenta' ? 'cuenta' : item.at ? 'comunicados' : 'avisos')).join('')) : empty('No hay avisos con tus preferencias actuales.'));
+    }
     default: return heading('Página no disponible','Volvé al inicio para elegir otra sección.',link('inicio','Volver al inicio'));
   }
 }
@@ -292,14 +289,16 @@ export function activityFields(item) {
 }
 
 function adminPage(state,id,role='direccion') {
-  const tabs = [['panel','Resumen'],['','Socios'],['auditoria','Auditoría'],['turno','Turno de caja'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
+  const tabs = [['panel','Resumen'],['','Socios'],['comunicados','Comunicados'],['ingreso','Control de ingreso'],['auditoria','Auditoría'],['turno','Turno de caja'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
   const sectionKey = id.startsWith('recibos/') ? 'recibos' : id;
   const top=heading(tabs.find(([key])=>key===sectionKey)?.[1]||'Socios','Operaciones de prueba');
   if (id === 'auditoria') {
     const rows = (state.audit || []).map(event=>row(escapeHtml(event.description),escapeHtml(event.actor)+' · '+localTime(event.at))).join('');
     return top+card('Movimientos de empleados',rows || empty('Los movimientos nuevos quedarán registrados acá.'));
   }
-  if (id === 'panel') return top+managementPage(state);
+  if (id === 'panel') return top+seedCallout(state,role)+managementPage(state);
+  if (id === 'comunicados') return bulletinsPage(state,role);
+  if (id === 'ingreso') return accessPage(state,role);
   if (id === 'turno') return top+shiftView(state);
   if (id === 'actividades') {
     return top+'<div class="section-actions">'+action('edit-activity','Crear actividad','','primary')+'</div><div class="grid cards">'+catalog(state).map(item=>{
@@ -457,6 +456,7 @@ function boardPage(state,id) {
   return heading('Comisión Directiva','Indicadores del padrón · '+formatDay(today()),action('print','Imprimir informe'))+
     '<div class="stack"><div class="figures">'+metric('Socios activos',active.length+' de '+people.length)+
     metric('Cobrado este mes',currency(cash))+metric('Deuda vencida',currency(overdue))+'</div>'+
+    (tabs.includes(id) ? '' : boardCharts(state))+
     '<div class="grid cards">'+show(0,card('Categorías activas',plans))+
     show(1,card('Proyección · '+dues.period,list(row('Cuotas brutas','',currency(total(dues.items)+savings))+
       row('Bonificaciones','',currency(savings))+row('Cuotas a emitir','',currency(total(dues.items))))))+

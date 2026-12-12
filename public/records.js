@@ -72,6 +72,7 @@ export function refinance(a, expected, n, date) {
 export const capabilities = {
   record: 'Editar legajo',
   gate: 'Registrar accesos',
+  notice: 'Enviar comunicados',
   plan: 'Financiar saldos',
   person: 'Altas y cambios',
   'staff-add': 'Inscribir',

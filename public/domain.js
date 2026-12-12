@@ -18,13 +18,19 @@ export function shiftDay(day, amount) {
   date.setUTCDate(date.getUTCDate() + amount);
   return date.toISOString().slice(0,10);
 }
-export function makeSlots(day = today()) {
-  return Array.from({length:5}, (_, index) => {
+export const facilities = [
+  {key:'tenis', name:'Cancha de tenis 2', sport:'Tenis', times:[['18:00','19:00'],['08:00','09:00'],['09:00','10:00'],['17:00','18:00'],['19:00','20:00']]},
+  {key:'padel', name:'Cancha de pádel 1', sport:'Pádel', times:[['19:30','20:30'],['10:00','11:00'],['18:30','19:30'],['20:30','21:30']]},
+  {key:'tenis1', name:'Cancha de tenis 1', sport:'Tenis', times:[['08:00','09:00'],['10:00','11:00'],['18:00','19:00'],['19:00','20:00']]},
+  {key:'padel2', name:'Cancha de pádel 2', sport:'Pádel', times:[['17:30','18:30'],['19:30','20:30'],['21:30','22:30']]},
+  {key:'futbol5', name:'Fútbol 5 · Cancha A', sport:'Fútbol', times:[['19:00','20:00'],['20:00','21:00'],['21:00','22:00']]}
+];
+export function makeSlots(day = today(), days = 7) {
+  return Array.from({length:days}, (_, index) => {
     const date = shiftDay(day, index + 1);
-    return [
-      {id:date + '-tenis', date, facility:'Cancha de tenis 2', time:'18:00', end:'19:00'},
-      {id:date + '-padel', date, facility:'Cancha de pádel 1', time:'19:30', end:'20:30'}
-    ];
+    return facilities.flatMap(place => place.times.map(([time,end], order) => ({
+      id: date + '-' + place.key + (order ? '-' + time.replace(':','') : ''), date, facility:place.name, sport:place.sport, time, end
+    })));
   }).flat();
 }
 export function makeDemo(day = today()) {
@@ -134,6 +140,7 @@ export function reserveDemo(state, memberId, slotId, guest, day = today()) {
   const slot = makeSlots(day).find(item => item.id === slotId);
   if (!slot || isSlotOccupied(state, slotId)) throw new Error('Ese turno ya no está disponible.');
   const account = current(state, memberId);
+  if (account.charges.some(item => item.due < day)) throw new Error('Para reservar, regularizá primero la deuda vencida.');
   if (account.reservations.some(item => item.date === slot.date && item.time < slot.end && slot.time < item.end)) {
     throw new Error('Ese horario coincide con un turno que ya tenés.');
   }
@@ -358,7 +365,7 @@ export function configureStaff(state) {
   }
 }
 const rights = {
-  secretaria:['record','gate','person','edit-activity','staff-add','staff-remove','staff-charge'],
+  secretaria:['notice','record','gate','person','edit-activity','staff-add','staff-remove','staff-charge'],
   caja:['start-shift','end-shift','counter-payment'],
   tesoreria:['plan','review','close-batch','issue-dues','ledger-csv','balances'],
   consulta:[]

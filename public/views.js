@@ -2,8 +2,8 @@ import {icon} from './ui.js';
 
 export function setupViews(){
   const catalog=[
-    ['Socio',['inicio','Inicio','inicio'],['familia','Mi familia','perfil'],['cuenta','Mi cuenta','cuenta'],['pagos','Pagos','debito'],['comprobantes','Comprobantes','comprobantes'],['actividades','Actividades','actividades'],['inscripciones','Inscripciones','turnos'],['turnos','Turnos','turnos'],['noticias','Noticias','noticias'],['perfil','Mi perfil','perfil'],['avisos','Avisos','avisos']],
-    ['Administración',['admin/panel','Resumen','inicio'],['admin','Socios','perfil'],['admin/actividades','Actividades','actividades'],['admin/auditoria','Auditoría','comprobantes']],
+    ['Socio',['inicio','Inicio','inicio'],['familia','Mi familia','perfil'],['cuenta','Mi cuenta','cuenta'],['carnet','Mi carné','carnet'],['pagos','Pagos','debito'],['comprobantes','Comprobantes','comprobantes'],['actividades','Actividades','actividades'],['inscripciones','Inscripciones','turnos'],['turnos','Turnos','turnos'],['beneficios','Beneficios','beneficios'],['noticias','Noticias','noticias'],['perfil','Mi perfil','perfil'],['avisos','Avisos','avisos']],
+    ['Administración',['admin/panel','Resumen','inicio'],['admin','Socios','perfil'],['admin/comunicados','Comunicados','comunicados'],['admin/ingreso','Control de ingreso','ingreso'],['admin/actividades','Actividades','actividades'],['admin/auditoria','Auditoría','comprobantes']],
     ['Caja',['admin/turno','Turno y arqueo','turnos'],['admin/caja','Cobrar','cuenta'],['admin/recibos','Cobros','comprobantes']],
     ['Tesorería',['tesoreria','Resumen','inicio'],['tesoreria/conciliar','Conciliación','cuenta'],['tesoreria/cuotas','Cuotas','debito'],['tesoreria/cierres','Cierres','comprobantes']],
     ['Comisión',['comision','Indicadores','inicio'],['comision/categorias','Categorías','perfil'],['comision/proyeccion','Proyección','turnos'],['comision/saldos','Saldos','cuenta'],['comision/deportes','Deportes','actividades']]

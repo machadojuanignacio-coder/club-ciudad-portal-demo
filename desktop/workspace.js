@@ -2,6 +2,7 @@ import { activityPaymentStatus, memberOverview, current, currency, total, today,
 import { activeNotices, escapeHtml as esc, icon, managementCards } from './ui.js';
 import { openLedger } from './treasury.js';
 import { holder, fitness, gate, eligible } from './records.js';
+import { seedCallout } from './extras.js';
 
 const preferences = {term:'',status:'',order:'name',offset:0,tab:'Resumen'};
 const limit = 25;
@@ -115,7 +116,7 @@ export function desktopPage(page,id,state,role,defaultPage) {
     '<div class="actions">'+action('balances','','Exportar saldos',role)+
     action('person','','Nuevo socio',role,true)+'</div></div>'+
     '<div class="office-tools"><span>'+'Familias · '+new Set(people.map(p=>holder(state,p.id))).size+'</span><span>'+'Aptos a revisar · '+people.filter(p=>p.active&&fitness(current(state,p.id))!=='Vigente').length+'</span>'+(permitted(role,'issue-dues')?link('tesoreria/cuotas','Liquidar cuotas'):'')+(permitted(role,'team')?'<details><summary>Empleados</summary><div>'+action('team','','Nuevo perfil',role)+Object.entries(state.staff||{}).map(([k,p])=>action('team',k,esc(p.name)+(p.disabled?' · Inactivo':''),role)).join('')+'</div></details>':'')+'</div>'+
-    (id?'<div class="metrics">'+metrics+'</div><div class="summary-panels">'+managementCards(state,false)+'</div>':'')+
+    (id?seedCallout(state,role)+'<div class="metrics">'+metrics+'</div><div class="summary-panels">'+managementCards(state,false)+'</div>':'')+
     '<section class="directory"><div class="directory-tools"><input type="search" id="quick-search" aria-label="Buscar socio" placeholder="Nombre, número, documento o actividad · Ctrl + K" value="'+esc(preferences.term)+'">'+
     '<select id="filter-status" aria-label="Filtrar socios"><option value="">Todos los socios</option><option value="active">Activos</option><option value="due">Con saldo</option><option value="late">Con deuda vencida</option><option value="paid">Al día</option><option value="fit">Aptos a revisar</option><option value="access">Ingreso observado</option><option value="inactive">Bajas</option></select>'+
     '<select id="sort-members" aria-label="Ordenar socios"><option value="name">Nombre A–Z</option><option value="balance">Mayor saldo</option><option value="overdue">Mayor deuda vencida</option><option value="due">Primer vencimiento</option></select></div>'+

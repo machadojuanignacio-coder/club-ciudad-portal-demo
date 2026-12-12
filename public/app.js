@@ -6,6 +6,7 @@ import {
   finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, catalog, enrollMember, registerCounterPayment, roster, saveActivity, today, total
 } from './domain.js';
 import { holder } from './records.js';
+import { checkAccess, recordAccess, reminderDraft, seedSampleRoster, sendBulletin, audience } from './club.js';
 import {
   createStorage, renderPage, afterRender, extraActions, personModalExtras, onPersonSaved, onMemberEvent, onDuesIssued
 } from './platform.js';
@@ -29,7 +30,7 @@ let role = 'direccion';
 try { role = sessionStorage.getItem('profile') || 'direccion'; } catch {}
 let operation = '';
 const staffActions = new Set(['team','gate','plan','record','person','staff-add','staff-remove','staff-charge','edit-activity','start-shift','end-shift',
-  'counter-payment','issue-dues','review','close-batch','balances','ledger-csv']);
+  'counter-payment','issue-dues','review','close-batch','balances','ledger-csv','notice','seed-roster']);
 const memberLabel = memberSelect.closest('label');
 memberLabel.querySelector('span').textContent = 'Ver cuenta de';
 const owner = document.createElement('div');
@@ -339,6 +340,28 @@ const actions = {
       },'Generar cuotas demo');
   },
 
+  'switch-member': async id => {
+    if (!registry(state).some(member => member.id === id)) return;
+    await update(draft => { draft.memberId = id; });
+    render();
+  },
+  'reminder-draft': () => {
+    const form = document.querySelector('#bulletin-form');
+    if (!form) return;
+    const draft = reminderDraft(state);
+    form.segment.value = draft.segment;
+    form.title.value = draft.title;
+    form.body.value = draft.body;
+    form.kind.value = 'recordatorio';
+    form.segment.dispatchEvent(new Event('change',{bubbles:true}));
+    form.title.focus();
+    notify('Recordatorio preparado para '+draft.count+(draft.count===1?' socio':' socios')+'. Revisalo antes de enviar.');
+  },
+  'seed-roster': () => modal('Cargar padrón de ejemplo','<p>Se suman 36 socios ficticios en 18 familias, con seis meses de pagos, deudas de distinta antigüedad, aptos médicos e inscripciones.</p><p>Los pagos históricos quedan conciliados en un cierre aparte. Los datos de Ana y Leo no cambian.</p>',
+    draft => {
+      const count = seedSampleRoster(draft);
+      return {message:'Padrón de ejemplo cargado: '+count+' socios.',auditDetail:count+' socios ficticios',route:'admin'};
+    },'Cargar padrón'),
   'close-dialog': () => dialog.close(),
   install: () => installApp(),
   print: () => window.print(),
@@ -392,7 +415,7 @@ const actions = {
     notify(saved ? 'Noticia guardada.' : 'Noticia quitada de guardados.');
   },
   read: async id => {
-    if (!notices.some(item => item.id === id)) return;
+    if (!activeNotices(current(state)).some(item => item.id === id)) return;
     const selected = state.memberId;
     await update(draft => {
       const account = current(draft,selected);
@@ -456,6 +479,31 @@ document.addEventListener('submit', async event => {
           };
         },'Registrar cobro');
       operation = '';
+    }
+    if (form.id === 'bulletin-form') {
+      if (!permitted(role,'notice')) return notify('Este perfil no puede enviar comunicados.');
+      const payload = Object.fromEntries(values);
+      const people = audience(state,payload.segment);
+      operation = 'notice';
+      modal('Enviar comunicado','<p><strong>'+escapeHtml(payload.title)+'</strong></p><p>'+escapeHtml(payload.body)+'</p><p>Lo recibirán '+people.length+(people.length===1?' socio':' socios')+' en su bandeja de avisos.</p>',
+        (draft,memberId,v,actor)=>{
+          const sent = sendBulletin(draft,payload,employees[actor] || actor);
+          return {message:'Comunicado enviado a '+sent.count+' socios.',auditDetail:payload.title+' · '+sent.label+' · '+sent.count+' destinatarios'};
+        },'Enviar ahora');
+      operation = '';
+    }
+    if (form.id === 'access-form') {
+      if (!permitted(role,'gate')) return notify('Este perfil no registra ingresos.');
+      const code = String(values.get('code') || '');
+      const reading = await update(draft => {
+        const result = checkAccess(draft,code);
+        recordAccess(draft,result,employees[role] || role);
+        auditChange(draft,role,'gate','Control de ingreso · '+result.person.name+' · '+result.result);
+        return result;
+      });
+      render();
+      document.querySelector('#access-form input')?.focus();
+      notify(reading.person.name+' · '+reading.label+(reading.stale ? ' · Código de otro día: pedí el carné actualizado.' : ''));
     }
     if (form.id === 'pay-form') {
       const ids = values.getAll('charge');
@@ -539,6 +587,10 @@ document.addEventListener('change', async event => {
     const [page,detailId] = route();
     if (event.target === memberSelect && detailId && ['comprobantes','pagos'].includes(page)) location.hash = '#'+page;
     else render();
+  }
+  if (event.target.id === 'bulletin-segment') {
+    const count = audience(state,event.target.value).length;
+    document.querySelector('#bulletin-count').textContent = count+(count===1?' socio recibirá':' socios recibirán')+' este comunicado.';
   }
   if (event.target.id === 'facility') {
     facility = event.target.value;
