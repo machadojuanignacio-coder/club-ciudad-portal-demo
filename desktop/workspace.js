@@ -2,17 +2,17 @@ import { activityPaymentStatus, memberOverview, current, currency, total, today,
 import { escapeHtml as esc } from './ui.js';
 import { openLedger } from './treasury.js';
 
-const preferences = {term:'',status:'',order:'name',offset:0,tab:'Cuenta'};
+const preferences = {term:'',status:'',order:'name',offset:0,tab:'Resumen'};
 const limit = 25;
 document.addEventListener('change',event=>{
-  if (event.target.id==='member') Object.assign(preferences,{offset:0,term:'',status:'',tab:'Cuenta'});
+  if (event.target.id==='member') Object.assign(preferences,{offset:0,term:'',status:'',tab:'Resumen'});
 },true);
 const date = value => value ? value.split('-').reverse().join('/') : '—';
 const amount = value => currency(value);
 const link = (path,label) => '<a href="#'+path+'">'+label+'</a>';
 const tag = (label,style) => '<span class="flag '+style+'">'+label+'</span>';
 const stateLabel = person => person.overdue ? tag('Vencido','late') : person.balance ? tag('Pendiente','due') : tag('Al día','ok');
-const groups = ['Cuenta','Pagos','Actividades','Datos'];
+const groups = ['Resumen','Cuenta','Pagos','Actividades','Familia','Datos'];
 function action(key,id,label,role,primary=false) {
   const disabled = ['person','staff-add','staff-charge','staff-remove'].includes(key) && !permitted(role,key);
   return '<button type="button" class="button '+(primary?'primary':'secondary')+'" data-action="'+key+'" data-value="'+esc(id)+'" '+
@@ -26,8 +26,30 @@ function detail(person,state,role) {
   const pending = chargesInPayment(account);
   const tab = preferences.tab;
   let body;
-  if (tab==='Cuenta') {
-    body = account.charges.map(item=>line(item.label,'Vence '+date(item.due),
+  const loaded = directory.rows;
+  const familyTotal = key=>loaded.reduce((sum,p)=>sum+p[key],0);
+  const locked = total(account.charges.filter(c=>pending.has(c.id)));
+  const available = person.balance-locked;
+  const recent = [...account.receipts].sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const enrolled = catalog(state).filter(a=>account.enrollments.includes(a.id));
+  const next = account.reservations.filter(slot=>slot.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];
+  const caption = label=>'<h3>'+label+'</h3>';
+  if (tab==='Resumen') {
+    body = '<div class="profile-grid"><section>'+caption('Situación administrativa')+
+      line(person.active?'Socio activo':'Baja',person.plan+' · Bonificación '+person.discount+'%',stateLabel(person))+
+      line('Disponible para cobrar',locked?'En proceso: '+amount(locked):'Sin pagos en proceso',amount(available))+
+      line('Último pago',recent?date(recent.date)+' · '+recent.id:'Sin recibos',recent?amount(total(recent.items)):'')+
+      '</section><section>'+caption('Familia y actividades')+
+      line(loaded.find(p=>p.id==='ana')?.name||'Sin titular','Titular · '+loaded.length+' integrantes','Saldo familiar '+amount(familyTotal('balance')))+
+      line('Inscripciones',enrolled.map(a=>a.title).join(' · ')||'Sin actividades',String(enrolled.length))+
+      line('Turno de hoy o próximo',next?next.facility+' · '+date(next.date)+' · '+next.time:'Sin reservas')+
+      '</section></div>';
+  } else if (tab==='Familia') {
+    body = line('Grupo familiar de prueba',loaded.length+' integrantes · Vencido '+amount(familyTotal('overdue')),'Saldo total '+amount(familyTotal('balance')))+
+      loaded.map(p=>line(p.name,(p.id==='ana'?'Titular':'Integrante')+' · '+p.number+' · '+(p.active?p.plan:'Baja'),
+        '<div class="actions">'+amount(p.balance)+stateLabel(p)+(p.id===person.id?'Ficha actual':'<button type="button" class="button secondary" data-relative="'+esc(p.id)+'">Abrir ficha</button>')+'</div>')).join('');
+  } else if (tab==='Cuenta') {
+    body = [...account.charges].sort((a,b)=>a.due.localeCompare(b.due)).map(item=>line(item.label,'Vence '+date(item.due),
       '<div>'+(pending.has(item.id)?tag('En proceso','due'):item.due<today()?tag('Vencido','late'):'')+' <b>'+amount(item.amount)+'</b></div>')).join('');
     if (!body) body = '<p>Cuenta al día. Sin cargos pendientes.</p>';
   } else if (tab==='Pagos') {
@@ -36,9 +58,9 @@ function detail(person,state,role) {
       account.receipts.map(item=>line(item.id,date(item.date)+' · '+(item.counter?.method || 'Pago registrado'),
         action('open-receipt',person.id+'/'+item.id,'Ver '+amount(total(item.items)),role))).join('');
   } else if (tab==='Actividades') {
-    body = catalog(state).filter(item=>account.enrollments.includes(item.id)).map(item=>{
+    body = enrolled.map(item=>{
       const key = person.id+'/'+item.id;
-      return line(item.title,item.schedule+' · '+amount(item.fee),
+      return line(item.title,item.schedule+' · '+amount(item.fee)+' · '+({pending:'Pendiente',paid:'Pagado',new:'Sin cargo generado'}[activityPaymentStatus(account,item.id)]),
         '<div class="actions">'+(activityPaymentStatus(account,item.id)==='new'?action('staff-charge',key,'Cargar arancel',role):'')+action('staff-remove',key,'Dar de baja',role)+'</div>');
     }).join('')+account.reservations.map(item=>line(item.facility,date(item.date)+' · '+item.time,esc(item.guest))).join('');
   } else {
@@ -48,7 +70,7 @@ function detail(person,state,role) {
   }
   return '<div class="file-top"><div><small>'+esc(person.number)+' · '+esc(person.plan)+'</small><h2>'+esc(person.name)+'</h2></div>'+
     '<div class="actions">'+action('person',person.id,'Editar ficha',role)+(person.active?action('staff-add',person.id,'Inscribir',role):'')+
-    (person.balance>0?action('counter',person.id,'Cobrar',role,true):'')+'</div></div>'+
+    (available>0 && permitted(role,'counter-payment')?action('counter',person.id,'Cobrar',role,true):'')+'</div></div>'+
     '<div class="file-totals"><span>Saldo <b>'+amount(person.balance)+'</b></span><span>Vencido <b>'+amount(person.overdue)+'</b></span><span>Primer vencimiento <b>'+date(person.due)+'</b></span></div>'+
     '<div class="file-tabs">'+groups.map(label=>'<button type="button" data-file-tab="'+label+'" aria-pressed="'+(tab===label)+'">'+label+'</button>').join('')+'</div>'+
     '<div class="record-list">'+(body||'<p>Sin movimientos registrados.</p>')+'</div>';
@@ -136,7 +158,7 @@ export function mountDirectory() {
   }
   document.querySelectorAll('.metrics a[href="#admin"]').forEach((anchor,index)=>{
     anchor.onclick = ()=>{
-      Object.assign(preferences,{term:'',status:['active','due','late'][index],offset:0,tab:'Cuenta'});
+      Object.assign(preferences,{term:'',status:['active','due','late'][index],offset:0,tab:'Resumen'});
     };
   });
   query.onkeydown = event=>{
@@ -153,12 +175,22 @@ export function mountDirectory() {
   table.onclick = event=>{
     const row = event.target.closest('tr');
     if (row) {
-      preferences.tab='Cuenta';
+      preferences.tab='Resumen';
       select(visible.find(item=>item.id===row.dataset.person));
       file.scrollIntoView({block:'nearest'});
     }
   };
   file.onclick = event=>{
+    const relative = event.target.dataset.relative;
+    if (relative && rows.some(p=>p.id===relative)) {
+      directory.selected=relative;
+      preferences.tab='Resumen';
+      query.value=status.value='';
+      Object.assign(preferences,{term:'',status:''});
+      draw(true);
+      file.scrollIntoView({block:'nearest'});
+      return;
+    }
     if (!event.target.dataset.fileTab) return;
     preferences.tab=event.target.dataset.fileTab;
     select(visible.find(item=>item.id===directory.selected));

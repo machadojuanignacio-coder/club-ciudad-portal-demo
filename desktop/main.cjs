@@ -68,6 +68,12 @@ async function verifyViews(win) {
           document.querySelector('[data-file-tab="'+label+'"]').click();
           if (document.querySelector('.file-tabs [aria-pressed=true]').textContent!==label) return false;
         }
+        document.querySelector('[data-file-tab="Familia"]').click();
+        const family=document.querySelector('#member-file');
+        if (!family.textContent.replace(/[^0-9]/g,'').includes('55000')) return false;
+        family.querySelector('[data-relative="ana"]').click();
+        if (document.querySelector('#member').value!=='ana' || !family.querySelector('.profile-grid') ||
+            !family.textContent.includes('DEMO-H1042') || input.value || family.querySelector('[data-action="counter"]')?.dataset.value!=='ana') return false;
         input.value='';
         input.dispatchEvent(new Event('input'));
         return document.querySelectorAll('#member-rows tr').length===2 && document.documentElement.scrollWidth<=innerWidth;

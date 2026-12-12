@@ -3,13 +3,14 @@
   "productName": "Club Ciudad Gestión",
   "description": "Gestión de socios, caja y tesorería · Demo",
   "author": "Juan Ignacio Machado",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "preparePortal": "node prepare.cjs",
     "start": "npm run preparePortal && electron .",
-    "dist": "npm run preparePortal && electron-builder --win nsis --x64 --publish never"
+    "dist": "npm run preparePortal && electron-builder --win nsis --x64 --publish never",
+    "dist:signed": "powershell.exe -NoProfile -File ./firma.ps1"
   },
   "devDependencies": {
     "electron": "45.7.0",

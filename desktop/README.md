@@ -1,16 +1,16 @@
-# Club Ciudad Gestión para Windows · 0.2.0
+# Club Ciudad Gestión para Windows · 0.3.0
 
 El escritorio es el punto de entrada administrativo del proyecto. Incluye el portal en el instalador y abre la vista de gestión. Las vistas web y PWA siguen disponibles desde la publicación de GitHub Pages.
 
 ## Instalación
 
-En Windows x64, descargá Club-Ciudad-Gestion-0.2.0-Windows-x64.exe desde la sección Releases del repositorio. Ejecutá el asistente, seleccioná la carpeta y abrí Club Ciudad Gestión desde Inicio. La desinstalación se realiza en Aplicaciones instaladas de Windows. Esta compilación de prueba carece de firma digital.
+En Windows x64, descargá Club-Ciudad-Gestion-0.3.0-Windows-x64.exe desde la sección Releases del repositorio. Ejecutá el asistente, seleccioná la carpeta y abrí Club Ciudad Gestión desde Inicio. La desinstalación se realiza en Aplicaciones instaladas de Windows. Esta compilación de prueba carece de firma digital.
 
 ## Padrón de escritorio
 
 Con Ctrl+K buscá por nombre, número, categoría o actividad. Enter abre el primer resultado. Con las flechas recorré las filas y con Enter elegí otra ficha. Podés ordenar por saldo, deuda vencida o fecha. Desde el resumen, hacé clic en los totales para ver los casos correspondientes.
 
-La ficha reúne cuenta, pagos, actividades y datos. Para simular un cobro, abrí turno con Ctrl+4, volvé al padrón y elegí Cobrar en la ficha del socio. Revisá titular, conceptos e importe antes de confirmar.
+Resumen muestra el último recibo, el saldo disponible para cobrar, los pagos en proceso, la titular, las actividades y el próximo turno. Familia permite cambiar de ficha y ver el saldo del grupo. La demo contiene una única familia ficticia. Todos los integrantes nuevos se agregan a ella. El saldo familiar incluye las bajas con deuda. Para simular un cobro, abrí turno con Ctrl+4, volvé al padrón y elegí Cobrar en la ficha del socio. Revisá titular, conceptos e importe antes de confirmar.
 
 ## Operación de prueba
 
