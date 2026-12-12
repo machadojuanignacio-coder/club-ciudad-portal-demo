@@ -1,26 +1,24 @@
-# Club Ciudad Gestión para Windows · 0.3.0
+# Club Ciudad Gestión 0.4.0 · Demo para Windows x64
 
-El escritorio es el punto de entrada administrativo del proyecto. Incluye el portal en el instalador y abre la vista de gestión. Las vistas web y PWA siguen disponibles desde la publicación de GitHub Pages.
+Descargá Club-Ciudad-Gestion-0.4.0-Windows-x64.exe en Releases. Ejecutá el asistente y abrí Club Ciudad Gestión desde Inicio. Esta compilación está sin firma. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
 
-## Instalación
+## Recorrido de mostrador
 
-En Windows x64, descargá Club-Ciudad-Gestion-0.3.0-Windows-x64.exe desde la sección Releases del repositorio. Ejecutá el asistente, seleccioná la carpeta y abrí Club Ciudad Gestión desde Inicio. La desinstalación se realiza en Aplicaciones instaladas de Windows. Esta compilación de prueba carece de firma digital.
+1. Con Ctrl+2 abrí Socios. En Nuevo socio elegí crear una familia con titular propio o vincular la ficha a una titularidad existente. Las cuentas anteriores a 0.4 conservan el grupo original. Los titulares quedan activos. Todavía no hay transferencia de titularidad.
+2. Ctrl+K busca por nombre, número, referencia documental, categoría o actividad. Usá las flechas y Enter. En Familia revisá el saldo del grupo y abrí otra ficha.
+3. En Legajo elegí Editar legajo. Cargá una imagen de prueba JPG o PNG de hasta 3 MB, una referencia ficticia, la verificación documental, el vencimiento del apto o una observación. Se conserva una miniatura. No se almacenan adjuntos documentales. Historial registra las operaciones nuevas.
+4. En Legajo, Controlar ingreso simula un control deportivo. Baja, bloqueo, documentación pendiente, apto ausente o vencido y deuda vencida generan observaciones en ese orden. El vencimiento de hoy sigue vigente. Es una propuesta para discutir con el club. No controla molinetes.
+5. En Cuenta, Simular plan de pago reparte todos los cargos disponibles en 2 a 12 cuotas sin interés. El primer vencimiento es editable. El resto respeta el día elegido o el último día del mes. Confirmar reemplaza los cargos, conserva sus referencias y excluye planes anteriores y órdenes en curso. No hay reversión automática.
+6. En Tesorería revisá la liquidación mensual por grupo antes de emitir para todo el padrón activo. Con Ctrl+4 abrí caja y con Ctrl+5 practicá un cobro. No se mueve dinero real.
+7. En Resumen, Dirección puede abrir Empleados, crear un perfil ficticio, marcar operaciones y deshabilitarlo. Seleccionalo en Perfil de prueba. El selector y los permisos simulan puestos de trabajo, sin autenticación real.
+8. En Familia, Dirección puede abrir Vista web local. Durante diez minutos el navegador de la misma PC consulta los saldos y últimos cinco recibos de ese grupo cada diez segundos. Otra vista reemplaza la anterior. Recargar requiere abrirla de nuevo. Cerrá la pestaña al terminar.
 
-## Padrón de escritorio
+## Datos y límites
 
-Con Ctrl+K buscá por nombre, número, categoría o actividad. Enter abre el primer resultado. Con las flechas recorré las filas y con Enter elegí otra ficha. Podés ordenar por saldo, deuda vencida o fecha. Desde el resumen, hacé clic en los totales para ver los casos correspondientes.
+La app guarda el estado en SQLite dentro del perfil de Windows e importa la copia local anterior al primer inicio. Conserva esa copia. La versión vieja no ve los cambios nuevos. Gestión permite exportar el estado en JSON, incluidas notas y miniaturas. No hay restauración automática. El piloto usa un registro JSON en SQLite y requiere ensayos de escala antes de cargar padrones grandes.
 
-Resumen muestra el último recibo, el saldo disponible para cobrar, los pagos en proceso, la titular, las actividades y el próximo turno. Familia permite cambiar de ficha y ver el saldo del grupo. La demo contiene una única familia ficticia. Todos los integrantes nuevos se agregan a ella. El saldo familiar incluye las bajas con deuda. Para simular un cobro, abrí turno con Ctrl+4, volvé al padrón y elegí Cobrar en la ficha del socio. Revisá titular, conceptos e importe antes de confirmar.
+La vista local escucha en 127.0.0.1 únicamente mientras está habilitada. La web pública, la PWA, otros equipos y los teléfonos siguen independientes. Para producción restan servidor central con autenticación y permisos efectivos, protección de datos, copias restaurables, pruebas de concurrencia, revisión de las reglas del club e integración de cobros. Ver FIRMA.md antes de distribuir una versión firmada.
 
-## Operación de prueba
+## Desarrollo
 
-- Ctrl+1 abre el resumen. Ctrl+2 abre el padrón de socios. Ctrl+3 abre actividades.
-- Ctrl+4 permite abrir un turno. Ctrl+5 permite registrar el cobro simulado.
-- Ctrl+6 abre Tesorería. Ctrl+7 muestra auditoría. Ctrl+8 abre Comisión. Ctrl+9 permite revisar la vista del socio.
-- Gestión permite imprimir y exportar los datos locales de la demo en JSON. La exportación es de consulta y no incluye restauración automática.
-
-Usá datos ficticios. Los cambios se guardan por usuario de Windows en el perfil local de la aplicación. Esta versión funciona sin conexión para las operaciones simuladas. Abrir los enlaces externos requiere internet. La web, los celulares y las otras PC tienen almacenamientos independientes. Los perfiles de empleado sirven para demostrar permisos. La operación institucional requiere una base central y autenticación con permisos aplicados en el servidor.
-
-## Compilación
-
-Desde la raíz ejecutá npm test. En desktop ejecutá npm ci y luego npm run dist. El instalador queda en desktop/dist. Para probar el programa antes de empaquetar ejecutá npm start en desktop. El parámetro --verify-install del ejecutable inicia una prueba aislada de nueve vistas y escribe ccba-desktop-verification.json en la carpeta temporal.
+Con Node 24, ejecutá npm test en la raíz. En desktop ejecutá npm ci, npm test, npm start o npm run dist. El instalador se genera en dist. El ejecutable con --verify-install crea una base de prueba en un perfil temporal y verifica las vistas, el alta familiar, el plan, los accesos y permisos. El reporte ccba-desktop-verification.json queda en la carpeta temporal.

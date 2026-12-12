@@ -13,7 +13,7 @@ function drawMenu() {
   menu.innerHTML = sections.map(([group,...links]) =>
     '<span class="group-label">'+group+'</span>'+links.map(([route,label]) =>
       '<a href="#'+route+'" '+(current===route?'aria-current="page"':'')+'>'+label+'</a>').join('')
-  ).join('')+'<span class="environment">Demo local · 0.3.0<br>Datos en esta PC</span>';
+  ).join('')+'<span class="environment">Demo local · 0.4.0<br>Datos en esta PC</span>';
 }
 window.addEventListener('hashchange',drawMenu);
 drawMenu();

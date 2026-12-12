@@ -18,13 +18,13 @@ function serve(request) {
   try {
     return new Response(fs.readFileSync(path.join(root,file)),{headers:{
       'Content-Type':type,
-      'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; connect-src 'self'"
+      'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'; connect-src 'self'"
     }});
   } catch { return new Response(null,{status:404}); }
 }
 
 async function exportCopy(win) {
-  const contents = await win.webContents.executeJavaScript("localStorage.getItem('ccba-portal-demo-v1')");
+  const contents = await win.webContents.executeJavaScript("window.clubStore.getItem('ccba-portal-demo-v1')");
   if (!contents) return dialog.showMessageBox(win,{message:'Aún no hay cambios locales para exportar.'});
   const target = await dialog.showSaveDialog(win,{defaultPath:'Club-Ciudad-'+new Date().toISOString().slice(0,10)+'.json',filters:[{name:'Datos de la demo',extensions:['json']}]});
   if (target.canceled) return;
@@ -82,6 +82,7 @@ async function verifyViews(win) {
     }
     const view = await win.webContents.executeJavaScript("new Promise(resolve=>setTimeout(()=>resolve({title:document.querySelector('main h1')?.textContent,menu:document.querySelectorAll('#management a').length,holder:document.querySelector('.owner strong')?.textContent}),180))");
     results.push({route,...view});
+    if(route==='admin/panel')await require('./verify.cjs')(win,home);
   }
   fs.writeFileSync(report,JSON.stringify(results));
   app.exit(results.every(item=>item.title && item.menu===15 && item.holder==='Ana Torres')?0:1);
@@ -94,10 +95,12 @@ else {
   app.on('window-all-closed',()=>app.quit());
   app.whenReady().then(async()=>{
     protocol.handle('ciudad',serve);
+    const closeDb=require('./database.cjs')(app.getPath('userData'),()=>main,home);
+    app.once('will-quit',closeDb);
     session.defaultSession.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
     main = new BrowserWindow({width:1390,height:910,minWidth:960,minHeight:640,show:false,
       icon:path.join(root,'assets','icon-192.png'),backgroundColor:'#eff4f9',
-      webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true}});
+      webPreferences:{preload:path.join(__dirname,"preload.cjs"),nodeIntegration:false,contextIsolation:true,sandbox:true}});
     main.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(home))event.preventDefault();});
     main.webContents.setWindowOpenHandler(({url})=>{
       const parsed = new URL(url);

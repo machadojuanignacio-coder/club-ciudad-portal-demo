@@ -1,0 +1,51 @@
+import {registry,current,today,total,chargesInPayment,employees,permitted,shiftDay} from './domain.js';
+export const holder=(s,id=s.memberId)=>current(s,id).holder||'ana';
+export const family=(s,id=s.memberId)=>registry(s).filter(p=>holder(s,p.id)===holder(s,id));
+export function assign(s,p,target) {
+  const id=target==='new'?p.id:target;
+  if(!registry(s).some(x=>x.id===id && x.active && (x.id===p.id || holder(s,x.id)===x.id))) throw Error('Seleccioná una titularidad activa.');
+  current(s,p.id).holder=id;
+}
+export function log(s,id,role,text){
+  const a=current(s,id);
+  (a.history??=[]).unshift({at:new Date().toISOString(),who:employees[role],text});
+}
+export function fitness(a){
+  return !a.fit?'Sin apto':a.fit<today()?'Vencido':a.fit<=shiftDay(today(),30)?'Por vencer':'Vigente';
+}
+export function gate(s,p){
+  const a=current(s,p.id);
+  if(!p.active)return 'Baja';
+  if(a.blocked)return 'Bloqueo administrativo';
+  if(!a.docs)return 'Documentación pendiente';
+  if(!a.fit || a.fit<today())return 'Revisar apto';
+  if(a.charges.some(c=>c.due<today()))return 'Revisar deuda';
+  return 'Habilitado';
+}
+export function eligible(a){
+  const locked=chargesInPayment(a);
+  return a.charges.filter(c=>!locked.has(c.id)&&!c.installment);
+}
+export function schedule(a,n,date){
+  const items=eligible(a), sum=total(items);
+  if(!Number.isSafeInteger(sum)||!Number.isInteger(n)||n<2||n>12||sum<n)throw Error('Revisá el saldo y la cantidad de cuotas.');
+  if(!/^20\d\d-\d\d-\d\d$/.test(date)||date<today()||shiftDay(date,0)!==date) throw Error('Revisá el primer vencimiento.');
+  const [y,m,d]=date.split('-').map(Number);
+  return Array.from({length:n},(_,i)=>{
+    const end=new Date(Date.UTC(y,m+i,0)).getUTCDate();
+    const due=new Date(Date.UTC(y,m-1+i,Math.min(d,end))).toISOString().slice(0,10);
+    return {due,amount:Math.floor(sum/n)+(i<sum%n?1:0)};
+  });
+}
+export function refinance(a,expected,n,date){
+  const source=eligible(a);
+  if(JSON.stringify(source)!==expected)throw Error('El saldo cambió. Revisá el plan.');
+  const terms=schedule(a,n,date);
+  const id='plan-'+crypto.randomUUID();
+  const installments=terms.map((part,i)=>({...part,id:id+'-'+i,installment:id,label:'Plan de pago · '+(i+1)+'/'+n}));
+  (a.plans??=[]).unshift({id,source,installments,created:today()});
+  a.charges=a.charges.filter(item=>!source.includes(item)).concat(installments);
+  return total(source);
+}
+export const capabilities={'record':'Editar legajo','gate':'Registrar accesos','plan':'Financiar saldos','person':'Altas y cambios','staff-add':'Inscribir','staff-remove':'Dar de baja actividades','staff-charge':'Cargar arancel','edit-activity':'Editar actividades','start-shift':'Abrir caja','end-shift':'Cerrar caja','counter-payment':'Cobrar','issue-dues':'Emitir cuotas','balances':'Exportar saldos','review':'Conciliar','close-batch':'Cerrar lote','ledger-csv':'Exportar libro'};
+export function authorize(role,key){if(!permitted(role,key))throw Error('Sin permiso para esta operación.')}

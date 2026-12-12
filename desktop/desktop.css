@@ -73,6 +73,14 @@ h2,.panel h2 {font-size:18px;letter-spacing:-.025em}
 .record {padding:10px 0;overflow-wrap:anywhere}
 .record+.record {border-top:1px solid #e4ebf1}
 .record-list>p {margin:14px 0 0;color:var(--sub)}
+.identity,.office-tools,.office-tools details>div {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.identity img {width:54px;height:54px;object-fit:cover;border-radius:9px}
+.office-tools {clear:both;margin:4px 0 14px;color:var(--sub);font-size:13px;gap:20px}
+.office-tools summary,.office-tools a {cursor:pointer;color:var(--brand);font-weight:600}
+.office-tools details>div {padding:8px 0}
+#modal-form textarea {width:100%;font:inherit;border:1px solid var(--line);padding:9px;border-radius:6px}
+#terms {font-variant-numeric:tabular-nums;line-height:1.8}
+@media print {.office-tools, .record-list button {display:none}}
 @media(max-width:1150px){
   .layout {grid-template-columns:170px minmax(0,1fr)}
   .directory td,.directory th {padding:8px}
