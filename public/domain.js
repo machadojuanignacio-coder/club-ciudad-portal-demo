@@ -49,8 +49,8 @@ export function makeDemo(day = today()) {
 export function readStored(storage) {
   try {
     const state = JSON.parse(storage.getItem(STORAGE_KEY));
-    if (state?.version === 1 && members.some(member => member.id === state.memberId) &&
-      members.every(({id}) => {
+    if (state?.version === 1 && registry(state).some(member => member.id === state.memberId) &&
+      registry(state).every(({id}) => {
         const account = state.accounts?.[id];
         return account && ['charges','receipts','enrollments','reservations','read','saved'].every(field => Array.isArray(account[field]))
           && (account.paymentOrders === undefined || Array.isArray(account.paymentOrders))
@@ -130,6 +130,7 @@ export function isSlotOccupied(state, slotId) {
   return Object.values(state.accounts).some(account => account.reservations.some(booking => booking.id === slotId));
 }
 export function reserveDemo(state, memberId, slotId, guest, day = today()) {
+  if (!registry(state).some(item=>item.id===memberId && item.active)) throw new Error('El integrante está inactivo.');
   const slot = makeSlots(day).find(item => item.id === slotId);
   if (!slot || isSlotOccupied(state, slotId)) throw new Error('Ese turno ya no está disponible.');
   const account = current(state, memberId);
@@ -201,7 +202,7 @@ export function calendarFile(booking, now = new Date()) {
 }
 
 export const catalog = state => state.catalog ?? activities;
-export const roster = (state,id) => members.filter(member => current(state,member.id).enrollments.includes(id));
+export const roster = (state,id) => registry(state).filter(member => current(state,member.id).enrollments.includes(id));
 
 export function saveActivity(state,values,original) {
   const items = catalog(state);
@@ -225,6 +226,7 @@ export function enrollMember(state,memberId,id,expected,charge=false) {
   const account = current(state,memberId);
   const activity = catalog(state).find(item=>item.id === id);
   if (!activity || account.enrollments.includes(id) !== expected) throw new Error('La inscripción cambió. Revisá la ficha.');
+  if (!expected && !registry(state).some(item=>item.id===memberId && item.active)) throw new Error('El integrante está inactivo.');
   if (!expected && (activity.paused || roster(state,id).length >= activity.capacity)) throw new Error('Inscripción cerrada o sin vacantes.');
   const enrolled = toggleEnrollment(account,id,catalog(state));
   if (enrolled && charge && activityPaymentStatus(account,id) === 'new') addActivityCharge(account,id,today(),catalog(state));
@@ -279,7 +281,7 @@ export function closeCounter(state,preview,counted,note) {
 }
 
 export function memberOverview(state) {
-  return members.map(member=>{
+  return registry(state).map(member=>{
     const account = current(state,member.id);
     const due = account.charges.map(charge=>charge.due).sort()[0];
     const balance = total(account.charges);
@@ -291,4 +293,60 @@ export function memberOverview(state) {
 export function balancesCsv(state) {
   const rows = memberOverview(state).map(person=>[person.number,person.name,person.balance,person.overdue,person.due || '',person.enrolled]);
   return '\ufeffSocio;Nombre;Saldo ARS;Vencido ARS;Primer vencimiento;Inscripciones\r\n'+rows.map(row=>row.join(';')).join('\r\n');
+}
+
+export const categories = {General:24500,Juvenil:14500,Infantil:9500};
+export function registry(state) {
+  return state.registry ?? members.map(member=>({...member,plan:member.id==='ana'?'General':'Juvenil',discount:0,active:true}));
+}
+
+export function savePerson(state,values,previous) {
+  const people = registry(state);
+  const existing = people.find(person=>person.id===previous?.id);
+  if (JSON.stringify(existing)!==JSON.stringify(previous)) throw new Error('La ficha cambió. Volvé a abrirla.');
+  const name = values.name.trim().replace(/\s+/g,' ');
+  const discount = Number(values.discount);
+  if (!/^[\p{L}][\p{L}\p{M} .’'-]{1,79}$/u.test(name)) throw new Error('Usá un nombre de ejemplo de 2 a 80 caracteres.');
+  if (!Object.hasOwn(categories,values.plan) || !Number.isInteger(discount) || discount<0 || discount>100) throw new Error('Revisá la categoría y el porcentaje.');
+  const active = values.active==='on';
+  if (!active && (!existing || existing.id==='ana')) throw new Error('La titular y las altas nuevas deben estar activas.');
+  const person = {id:existing?.id || referenceId('socio-'),name,plan:values.plan,category:values.plan,
+    number:existing?.number || 'DEMO-'+(1042+people.length),discount,active};
+  if (existing) {
+    if (!active && existing.active) {
+      const account = current(state,person.id);
+      if (account.enrollments.length || account.reservations.some(slot=>slot.date>=today()) || chargesInPayment(account).size) {
+        throw new Error('Antes de dar de baja, resolvé las inscripciones, reservas y pagos en proceso.');
+      }
+    }
+    state.registry = people.map(item=>item.id===person.id?person:item);
+  } else {
+    state.registry = [...people,person];
+    state.accounts[person.id] = {contact:{email:'',phone:''},charges:[],receipts:[],enrollments:[],reservations:[],
+      debit:false,read:[],saved:[],preferences:{news:true,account:true}};
+  }
+  return person;
+}
+
+export const employees = {
+  direccion:'Dirección · Sofía',
+  secretaria:'Secretaría · Martín',
+  caja:'Caja · Valentina',
+  tesoreria:'Tesorería · Pablo',
+  consulta:'Consulta · Elena'
+};
+const rights = {
+  secretaria:['person','edit-activity','staff-add','staff-remove','staff-charge'],
+  caja:['start-shift','end-shift','counter-payment'],
+  tesoreria:['review','close-batch','issue-dues','ledger-csv','balances'],
+  consulta:[]
+};
+export function permitted(role,operation) {
+  return role==='direccion' || rights[role]?.includes(operation) === true;
+}
+
+export function auditChange(state,role,operation,description) {
+  if (!permitted(role,operation)) throw new Error('Tu perfil de demostración no permite esta operación.');
+  state.audit ??= [];
+  state.audit.unshift({at:new Date().toISOString(),actor:employees[role],operation,description});
 }

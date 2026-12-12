@@ -1,4 +1,4 @@
-const VERSION = 'ccba-portal-v5';
+const VERSION = 'ccba-portal-v6';
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './domain.js', './data.js', './ui.js', './treasury.js',
   './manifest.webmanifest', './assets/escudo-ccba.png', './assets/icon-192.png',

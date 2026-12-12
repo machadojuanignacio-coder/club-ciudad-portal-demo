@@ -1,6 +1,6 @@
 import { openLedger, pendingCount, previewDues } from './treasury.js';
-import { legacyBase, members, news, notices, official } from './data.js';
-import { counterTotals, memberOverview, catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
+import { legacyBase, news, notices, official } from './data.js';
+import { categories, registry, counterTotals, memberOverview, catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
 
 const paths = {
   inicio:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
@@ -36,7 +36,7 @@ const card = (title, body) => '<section class="panel"><h2>'+title+'</h2>'+body+'
 
 function home(state) {
   const account = current(state);
-  const firstName = members.find(member => member.id === state.memberId).name.split(' ')[0];
+  const firstName = registry(state).find(member => member.id === state.memberId).name.split(' ')[0];
   const pending = paymentOrders(account).filter(order => order.status === 'pending').length;
   const due = account.charges.map(charge => charge.due).sort()[0];
   const upcoming = account.reservations.filter(booking => booking.date >= today()).sort((a,b) => a.id.localeCompare(b.id))[0];
@@ -159,7 +159,7 @@ function newsPage(state, id, savedOnly) {
 
 function profile(state) {
   const account = current(state);
-  const member = members.find(item => item.id === state.memberId);
+  const member = registry(state).find(item => item.id === state.memberId);
   return heading('Mi perfil',member.category+' · '+member.number,external('perfil'))+
     '<div class="grid split">'+card('Datos de contacto','<form id="profile-form"><label class="field">Correo de ejemplo<input name="email" type="email" value="'+escapeHtml(account.contact.email)+'" required maxlength="100"></label>'+
       '<label class="field">Teléfono de ejemplo<input name="phone" type="tel" value="'+escapeHtml(account.contact.phone)+'" required maxlength="28" pattern="[+0-9 ()-]{6,28}"></label>'+
@@ -199,6 +199,7 @@ export function pageHtml(page, id, state, facility) {
     case 'turnos': return bookings(state,facility);
     case 'noticias': return newsPage(state,id==='guardadas'?'':id,id==='guardadas');
     case 'perfil': return profile(state);
+    case 'comision': return boardPage(state);
     case 'admin': return adminPage(state,id);
     case 'buscar': return searchPage(id,state);
     case 'pagos': return payments(data,id);
@@ -214,8 +215,8 @@ export function pageHtml(page, id, state, facility) {
 }
 
 function familyPage(state) {
-  const debt = members.reduce((sum,member) => sum + total(current(state,member.id).charges),0);
-  const people = members.map(member => {
+  const debt = registry(state).reduce((sum,member) => sum + total(current(state,member.id).charges),0);
+  const people = registry(state).map(member => {
     const account = current(state,member.id);
     const activitiesText = catalog(state).filter(activity => account.enrollments.includes(activity.id)).map(activity=>activity.title).join(' · ');
     const dates = account.charges.map(item => item.due).sort();
@@ -263,7 +264,7 @@ function treasuryPage(state,id) {
     (outstanding ? '<p>Para cerrar, faltan revisar o corregir '+outstanding+' movimientos.</p>' : ''));
   const history = batches.map(item=>row('Cierre '+item.id,formatDay(item.date)+' · '+item.entries.length+' cobros',link('tesoreria/'+item.id,'Ver cierre'))).join('');
   const dues = previewDues(state);
-  const billing = card('Cuotas de la familia','<p>Próximo período · '+dues.period+'</p><p>'+members.length+' integrantes · '+currency(total(dues.items))+'</p>'+action('issue-dues','Revisar liquidación',dues.period));
+  const billing = card('Cuotas de la familia','<p>Próximo período · '+dues.period+'</p><p>'+dues.items.length+' integrantes · '+currency(total(dues.items))+'</p>'+action('issue-dues','Revisar liquidación',dues.period));
   return header+'<div class="stack">'+ledgerSummary(entries)+table+
     (batch ? '' : '<div class="grid cards">'+billing+card('Historial de cierres',history || empty('Todavía no hay cierres.'))+'</div>')+'</div>';
 }
@@ -278,9 +279,13 @@ export function activityFields(item) {
 }
 
 function adminPage(state,id) {
-  const tabs = [['panel','Resumen'],['','Socios'],['turno','Turno de caja'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
+  const tabs = [['panel','Resumen'],['','Socios'],['auditoria','Auditoría'],['turno','Turno de caja'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
   const top = heading('Administración','Mostrador de prueba · datos compartidos en este navegador',link('tesoreria','Tesorería'))+
     '<div class="section-actions">'+tabs.map(([key,title])=>link('admin/'+key,title,key===id?'primary':'secondary')).join('')+'</div>';
+  if (id === 'auditoria') {
+    const rows = (state.audit || []).map(event=>row(escapeHtml(event.description),escapeHtml(event.actor)+' · '+localTime(event.at))).join('');
+    return top+card('Movimientos de empleados',rows || empty('Los movimientos nuevos quedarán registrados acá.'));
+  }
   if (id === 'panel') return top+managementPage(state);
   if (id === 'turno') return top+shiftView(state);
   if (id === 'actividades') {
@@ -292,7 +297,7 @@ function adminPage(state,id) {
     }).join('')+'</div>';
   }
   if (id === 'recibos') {
-    const entries = members.flatMap(member=>current(state,member.id).receipts.filter(item=>item.counter).map(item=>({member,item})));
+    const entries = registry(state).flatMap(member=>current(state,member.id).receipts.filter(item=>item.counter).map(item=>({member,item})));
     return top+card('Cobros registrados en mostrador',(!entries.length ? empty('Todavía no hay cobros en caja.') : list(entries.map(({member,item})=>row(member.name+' · '+currency(total(item.items)),
       formatDay(item.date)+' · '+escapeHtml(item.counter.operator || 'Turno anterior')+' · '+item.counter.method+' · '+escapeHtml(item.counter.reference || item.id),
       action('open-receipt','Ver comprobante',member.id+'/'+item.id))).join(''))));
@@ -302,7 +307,7 @@ function adminPage(state,id) {
     const account = current(state);
     const locked = chargesInPayment(account);
     const available = account.charges.filter(charge=>!locked.has(charge.id));
-    const member = members.find(person=>person.id===state.memberId);
+    const member = registry(state).find(person=>person.id===state.memberId);
     const fields = account.charges.map(charge=>'<label class="item check"><input type="checkbox" name="charge" value="'+escapeHtml(charge.id)+'" '+(locked.has(charge.id)?'disabled':'checked')+'><span class="item-label"><strong>'+
       escapeHtml(charge.label)+'</strong><small>'+(locked.has(charge.id)?'En pago online':'Vence el '+formatDay(charge.due))+'</small></span>'+currency(charge.amount)+'</label>').join('');
     return top+'<div class="narrow">'+card(member.name+' · '+member.number,
@@ -315,13 +320,13 @@ function adminPage(state,id) {
   const filters = '<div class="member-tools"><input type="search" id="find-member" aria-label="Buscar socio" placeholder="Nombre, número o actividad">'+
     '<select id="find-status" aria-label="Filtrar por saldo"><option value="">Todos los saldos</option><option value="due">Con saldo</option><option value="late">Con deuda vencida</option><option value="paid">Al día</option></select>'+
     action('balances','Exportar saldos CSV')+'</div><p id="no-results" hidden>Sin coincidencias. Probá otro nombre o filtro.</p>';
-  return top+filters+'<div class="grid cards">'+memberOverview(state).map(member=>{
+  return top+'<div class="section-actions">'+action('person','Agregar integrante','','primary')+'</div>'+filters+'<div class="grid cards">'+memberOverview(state).map(member=>{
     const account = current(state,member.id);
     const items = catalog(state).filter(activity=>account.enrollments.includes(activity.id));
     const search = escapeHtml([member.name,member.number,...items.map(item=>item.title)].join(' '));
     const flags = member.overdue ? 'due late' : member.balance ? 'due' : 'paid';
-    return '<div data-search="'+search+'" data-balance="'+flags+'">'+card(member.name,'<p>'+member.number+' · '+member.category+'</p><strong class="amount">'+currency(total(account.charges))+'</strong><p>Saldo pendiente</p>'+(member.overdue ? status('Vencido · '+currency(member.overdue),'red') : '')+
-      '<div class="actions">'+action('counter','Cobrar',member.id,'primary')+action('staff-add','Inscribir',member.id)+action('member-account','Ver cuenta',member.id)+'</div>'+
+    return '<div data-search="'+search+'" data-balance="'+flags+'">'+card(member.name,'<p>'+member.number+' · '+member.plan+' · '+member.discount+'% de bonificación</p>'+status(member.active?'Activo':'Baja',member.active?'green':'red')+'<strong class="amount">'+currency(total(account.charges))+'</strong><p>Saldo pendiente</p>'+(member.overdue ? status('Vencido · '+currency(member.overdue),'red') : '')+
+      '<div class="actions">'+action('person','Editar ficha',member.id)+action('counter','Cobrar',member.id,'primary')+(member.active?action('staff-add','Inscribir',member.id):'')+action('member-account','Ver cuenta',member.id)+'</div>'+
       list(items.map(item=>row(escapeHtml(item.title),escapeHtml(item.schedule),'<div class="actions">'+
         (activityPaymentStatus(account,item.id)==='new'?action('staff-charge','Cargar arancel',member.id+'/'+item.id):'')+
         action('staff-remove','Dar de baja',member.id+'/'+item.id,'quiet')+'</div>')).join('')))+'</div>';
@@ -377,4 +382,40 @@ function managementPage(state) {
       row('Pagos online',pendingCount(state)+' pendientes de confirmación',link('tesoreria','Ver resumen'))+
       row('Cuentas con saldo',people.filter(person=>person.balance>0).length+' de '+people.length,link('admin','Ver socios')))+
       action('balances','Exportar saldos CSV'))+'</div></div>';
+}
+
+export function personFields(person) {
+  const options = Object.entries(categories).map(([name,price])=>
+    '<option value="'+name+'" '+(person?.plan===name?'selected':'')+'>'+name+' · '+currency(price)+'</option>').join('');
+  return '<label class="field">Nombre completo ficticio<input name="name" maxlength="80" required value="'+escapeHtml(person?.name)+'"></label>'+
+    '<label class="field">Categoría y cuota mensual<select name="plan">'+options+'</select></label>'+
+    '<label class="field">Bonificación sobre la cuota social (%)<input name="discount" type="number" min="0" max="100" required value="'+(person?.discount??0)+'"></label>'+
+    (person && person.id!=='ana'?'<label class="option"><input name="active" type="checkbox" '+(person.active?'checked':'')+'> Integrante activo</label>':'<input name="active" type="hidden" value="on">')+
+    '<p>Los cambios rigen desde la próxima liquidación. Se conservan saldos y comprobantes anteriores.</p>';
+}
+
+function boardPage(state) {
+  const people = memberOverview(state);
+  const active = people.filter(person=>person.active);
+  const dues = previewDues(state);
+  const savings = dues.items.reduce((sum,item)=>sum+categories[item.member.plan]-item.amount,0);
+  const gross = people.reduce((sum,person)=>sum+person.balance,0);
+  const overdue = people.reduce((sum,person)=>sum+person.overdue,0);
+  const receipts = Object.values(state.accounts).flatMap(account=>account.receipts);
+  const month = today().slice(0,7);
+  const cash = receipts.filter(receipt=>receipt.date.startsWith(month)).reduce((sum,receipt)=>sum+total(receipt.items),0);
+  const plans = Object.keys(categories).map(plan=>{
+    const count = active.filter(person=>person.plan===plan).length;
+    return '<div class="plan-bar"><span>'+plan+'</span><progress max="'+Math.max(active.length,1)+'" value="'+count+'"></progress><strong>'+count+'</strong></div>';
+  }).join('');
+  return heading('Comisión Directiva','Indicadores de la familia de prueba · '+formatDay(today()),action('print','Imprimir informe'))+
+    '<div class="stack"><div class="figures">'+metric('Socios activos',active.length+' de '+people.length)+
+    metric('Cobrado este mes',currency(cash))+metric('Deuda vencida',currency(overdue))+'</div>'+
+    '<div class="grid cards">'+card('Categorías activas',plans)+
+    card('Proyección · '+dues.period,list(row('Cuotas brutas','',currency(total(dues.items)+savings))+
+      row('Bonificaciones','',currency(savings))+row('Cuotas a emitir','',currency(total(dues.items)))))+
+    card('Seguimiento de saldos',list(row('Total pendiente','',currency(gross))+row('Pagos en proceso','',String(pendingCount(state)))+
+      row('Cobros por revisar','',String(openLedger(state).filter(entry=>entry.difference!==0).length))))+
+    card('Participación deportiva',list(catalog(state).map(activity=>row(escapeHtml(activity.title),'Inscriptos',String(roster(state,activity.id).length))).join('')))+
+    '</div></div>';
 }

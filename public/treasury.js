@@ -1,9 +1,9 @@
-import { members } from './data.js';
+import { categories, registry } from './domain.js';
 import { current, paymentOrders, today, total } from './domain.js';
 
 export function openLedger(state) {
   const closed = new Set((state.closings || []).flatMap(batch => batch.entries.map(entry => entry.key)));
-  return members.flatMap(member => {
+  return registry(state).flatMap(member => {
     const account = current(state,member.id);
     return account.receipts.map(receipt => {
       const key = member.id + '/' + receipt.id;
@@ -47,7 +47,7 @@ export function issueDues(state,period) {
   if (!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('Período inválido.');
   const dues = previewDues(state);
   if (period !== dues.period) throw new Error('El período cambió. Volvé a revisar la liquidación.');
-  for (const member of members) {
+  for (const {member} of dues.items) {
     const account = current(state,member.id);
     const id = 'social-' + member.id + '-' + period;
     if (account.charges.some(item => item.id === id) || account.receipts.some(receipt => receipt.items.some(item => item.id === id))) {
@@ -55,8 +55,9 @@ export function issueDues(state,period) {
     }
   }
   for (const {member,amount} of dues.items) {
+    if (amount === 0) continue;
     current(state,member.id).charges.push({id:'social-'+member.id+'-'+period,
-      label:'Cuota social · '+period,amount,due:period+'-10'});
+      label:'Cuota social · '+period+(member.discount?' · Bonificación '+member.discount+'%':''),amount,due:period+'-10'});
   }
   state.lastPeriod = period;
 }
@@ -65,8 +66,8 @@ export function previewDues(state) {
   const previous = state.lastPeriod || today().slice(0,7);
   const date = new Date(previous + '-01T12:00:00Z');
   date.setUTCMonth(date.getUTCMonth()+1);
-  return {period:date.toISOString().slice(0,7),items:members.map(member => ({
-    member,amount:member.id === 'ana' ? 24500 : 14500
+  return {period:date.toISOString().slice(0,7),items:registry(state).filter(member=>member.active).map(member => ({
+    member,amount:Math.round(categories[member.plan]*(100-member.discount)/100)
   }))};
 }
 
@@ -79,5 +80,5 @@ export function ledgerCsv(entries) {
   }).join(';')).join('\r\n');
 }
 
-export const pendingCount = state => members.reduce((sum,member) =>
+export const pendingCount = state => registry(state).reduce((sum,member) =>
   sum + paymentOrders(current(state,member.id)).filter(order => order.status === 'pending').length,0);

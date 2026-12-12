@@ -1,10 +1,10 @@
 import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceipt } from './treasury.js';
-import { members, news, notices } from './data.js';
+import { news, notices } from './data.js';
 import {
-  STORAGE_KEY, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
+  STORAGE_KEY, auditChange, employees, permitted, registry, savePerson, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
   finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, catalog, enrollMember, registerCounterPayment, roster, saveActivity, today, total
 } from './domain.js';
-import { activityFields, activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
+import { personFields, activityFields, activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
 
 const main = document.querySelector('#contenido');
 const memberSelect = document.querySelector('#member');
@@ -21,7 +21,16 @@ let installPrompt;
 let modalSubmit;
 let toastTimer;
 
-memberSelect.innerHTML = members.map(member => '<option value="'+member.id+'">'+member.name+'</option>').join('');
+let role = 'direccion';
+let operation = '';
+const staffActions = new Set(['person','staff-add','staff-remove','staff-charge','edit-activity','start-shift','end-shift',
+  'counter-payment','issue-dues','review','close-batch','balances','ledger-csv']);
+const memberLabel = memberSelect.closest('label');
+memberLabel.querySelector('span').textContent = 'Ver cuenta de';
+const owner = document.createElement('div');
+owner.className = 'owner';
+memberLabel.before(owner);
+
 document.querySelector('#footer').innerHTML = '<p>Demostración con datos ficticios.</p><div class="actions"><a href="#perfil" class="button quiet">Mi perfil</a><button type="button" class="button quiet" data-action="install">Instalar app</button>'+external('inicio','Portal oficial')+'</div>';
 document.querySelector('#portal-note').innerHTML = '<div class="portal-note"><strong>Modo demostración</strong><p>Los cambios quedan en este navegador.</p>'+external('inicio','Portal oficial')+'</div>';
 
@@ -33,16 +42,34 @@ function route() {
 
 function render(focus = false) {
   const [page,id] = route();
-  memberSelect.value = state.memberId;
+  const people = registry(state);
+  const holder = people.find(item=>item.id==='ana');
+  const selected = people.find(item=>item.id===state.memberId);
+  owner.innerHTML = '<small>Titular</small><strong>'+escapeHtml(holder.name)+'</strong>';
+  memberSelect.innerHTML = people.map(member => '<option value="'+member.id+'">'+escapeHtml(member.name)+'</option>').join('');
+  memberSelect.value = selected.id;
+  memberSelect.title = selected.name;
+  memberLabel.querySelector('span').textContent = selected.id===holder.id ? 'Ver cuenta de' : 'Cuenta de '+selected.name;
   desktop.innerHTML = navLinks(page);
   mobile.innerHTML = navLinks(page,true);
   const unread = activeNotices(current(state)).filter(item => !current(state).read.includes(item.id)).length;
   bell.innerHTML = icon('avisos') + (unread ? '<span class="count" aria-hidden="true">'+unread+'</span>' : '');
   bell.setAttribute('aria-label','Notificaciones'+(unread ? ', '+unread+' sin leer' : ''));
-  const section = ['familia','admin','tesoreria'].includes(page) ? page : 'inicio';
-  const tabs = [['inicio','Socio'],['familia','Mi familia'],['admin','Administración'],['tesoreria','Tesorería']];
+  const section = ['familia','admin','tesoreria','comision'].includes(page) ? page : 'inicio';
+  const tabs = [['inicio','Socio'],['familia','Mi familia'],['admin','Administración'],['tesoreria','Tesorería'],['comision','Comisión']];
   main.innerHTML = '<nav class="demo-nav" aria-label="Vistas de la demo">'+tabs.map(([key,title]) =>
     '<a href="#'+key+'" '+(section === key ? 'aria-current="page"' : '')+'>'+title+'</a>').join('')+'</nav>'+pageHtml(page,id,state,facility);
+  if (['admin','tesoreria'].includes(page)) {
+    const roles = Object.entries(employees).map(([key,label])=>'<option value="'+key+'" '+(key===role?'selected':'')+'>'+label+'</option>').join('');
+    main.querySelector('.demo-nav').insertAdjacentHTML('afterend','<label class="staff-role">Perfil de prueba<select id="staff-role">'+roles+'</select></label>');
+    for (const button of main.querySelectorAll('[data-action],#counter-form button')) {
+      const key = button.dataset.action || 'counter-payment';
+      if (staffActions.has(key) && !permitted(role,key)) {
+        button.disabled = true;
+        button.title = 'Acción no habilitada para este perfil';
+      }
+    }
+  }
   const title = main.querySelector('h1')?.textContent || 'Portal de socios';
   document.title = title + ' · Club Ciudad';
   if (focus) {
@@ -79,7 +106,19 @@ function modal(title, markup, onSubmit, label = 'Confirmar', memberId = state.me
   dialog.innerHTML = '<form id="modal-form"><h2 id="dialog-title">'+title+'</h2>'+markup+
     '<div class="actions"><button class="button secondary" type="button" data-action="close-dialog">'+(onSubmit?'Volver':'Cerrar')+'</button>'+
     (onSubmit ? '<button class="button primary">'+label+'</button>' : '')+'</div></form>';
-  modalSubmit = onSubmit ? values => update(draft => onSubmit(draft,memberId,values)) : null;
+  const key = operation;
+  const actor = role;
+  modalSubmit = onSubmit ? values => update(draft => {
+    if (staffActions.has(key) && !permitted(actor,key)) throw new Error('Perfil sin permiso para esta operación.');
+    const result = onSubmit(draft,memberId,values);
+    if (staffActions.has(key)) {
+      const person = registry(draft).find(item=>item.id===memberId);
+      const subject = ['staff-charge','staff-remove','staff-add','counter-payment'].includes(key) ? ' · '+person.name : '';
+      const detail = typeof result === 'string' ? result : result.message;
+      auditChange(draft,actor,key,title+subject+' · '+detail);
+    }
+    return result;
+  }) : null;
   dialog.showModal();
 }
 
@@ -108,14 +147,14 @@ function paymentResult(id,outcome) {
 }
 
 async function openMember(id,page) {
-  if (!members.some(member=>member.id === id)) return;
+  if (!registry(state).some(member=>member.id === id)) return;
   await update(draft=>{draft.memberId = id;});
   location.hash = '#'+page;
 }
 
 function staffChange(value,remove) {
   const [memberId,id] = value.split('/');
-  const member = members.find(person=>person.id===memberId);
+  const member = registry(state).find(person=>person.id===memberId);
   const item = catalog(state).find(activity=>activity.id===id);
   modal(remove?'Dar de baja':'Cargar arancel','<p>'+member.name+' · '+escapeHtml(item.title)+'</p><p>'+
     (remove?'Los cargos ya emitidos se conservan.':'Se sumarán '+currency(item.fee)+' a la cuenta.')+'</p>',
@@ -131,6 +170,13 @@ function staffChange(value,remove) {
 }
 
 const actions = {
+  person: id => {
+    const original = registry(state).find(item=>item.id===id);
+    modal(original?'Editar ficha':'Alta en la familia demo',personFields(original),(draft,memberId,values)=>{
+      const saved = savePerson(draft,Object.fromEntries(values),original);
+      return saved.number+' · '+saved.name+' · '+saved.plan+' · '+saved.discount+'% · '+(saved.active?'Activo':'Baja');
+    },'Guardar ficha');
+  },
   balances: () => download('saldos-demo.csv','text/csv;charset=utf-8',balancesCsv(state)),
   'start-shift': () => modal('Abrir caja demo',
     '<label class="field">Responsable de ejemplo<input name="operator" required maxlength="45" placeholder="Ej. Mostrador 1"></label>'+
@@ -172,7 +218,7 @@ const actions = {
     const available = catalog(state).filter(item => !item.paused && !current(state,memberId).enrollments.includes(item.id) &&
       !(roster(state,item.id).length >= item.capacity));
     if (!available.length) return notify('No hay actividades con vacantes para este socio.');
-    modal('Inscribir a '+members.find(person=>person.id===memberId).name,
+    modal('Inscribir a '+registry(state).find(person=>person.id===memberId).name,
       '<label class="field">Actividad<select name="activity">'+available.map(item=>'<option value="'+item.id+'">'+escapeHtml(item.title)+' · '+currency(item.fee)+'</option>').join('')+'</select></label>'+
       '<label class="option"><input type="checkbox" name="bill" checked> Cargar el arancel del mes si falta</label>',
       (draft,selected,values)=>{
@@ -212,6 +258,7 @@ const actions = {
     modal('Liquidación demo · '+period,dues.items.map(item=>'<p>'+item.member.name+' · '+currency(item.amount)+'</p>').join('')+
       '<p>Vencimiento · '+formatDay(period+'-10')+'</p><p>Los importes de ejemplo se sumarán a las cuentas de la familia.</p>',
       draft => {
+        if (JSON.stringify(previewDues(draft)) !== JSON.stringify(dues)) throw new Error('Cambió la liquidación. Revisá los importes.');
         issueDues(draft,period);
         return {message:'Cuotas generadas.',route:'familia'};
       },'Generar cuotas demo');
@@ -293,8 +340,12 @@ const actions = {
 document.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button || !actions[button.dataset.action]) return;
-  try { await actions[button.dataset.action](button.dataset.value); }
+  const key = button.dataset.action;
+  if (staffActions.has(key) && !permitted(role,key)) return notify('Este perfil no tiene permiso.');
+  operation = key;
+  try { await actions[key](button.dataset.value); }
   catch (error) { notify(error.message); }
+  finally { operation = ""; }
 });
 
 document.addEventListener('submit', async event => {
@@ -308,6 +359,7 @@ document.addEventListener('submit', async event => {
       if (query) location.hash = '#buscar/'+encodeURIComponent(query);
     }
     if (form.id === 'counter-form') {
+      if (!permitted(role,'counter-payment')) return notify('Este perfil no puede cobrar.');
       const ids = values.getAll('charge');
       const items = current(state).charges.filter(charge=>ids.includes(charge.id));
       if (!items.length) return notify('Seleccioná al menos un cargo.');
@@ -315,13 +367,15 @@ document.addEventListener('submit', async event => {
       const method = values.get('method');
       const reference = values.get('reference').trim();
       if (!reference && method !== 'Efectivo') return notify('Ingresá una referencia ficticia para identificar el cobro.');
-      const member = members.find(person=>person.id===selected);
+      const member = registry(state).find(person=>person.id===selected);
+      operation = 'counter-payment';
       modal('Confirmar cobro demo','<p>'+member.name+' · '+escapeHtml(method)+' '+escapeHtml(reference)+'</p>'+
         items.map(item=>'<p>'+escapeHtml(item.label)+' · '+currency(item.amount)+'</p>').join('')+
         '<strong>Total '+currency(total(items))+'</strong>',(draft,memberId)=>{
           const receipt = registerCounterPayment(draft,memberId,ids,method,reference,total(items),shiftId);
           return {message:'Cobro registrado en Caja y Tesorería.',route:'comprobantes/'+receipt.id};
         },'Registrar cobro');
+      operation = '';
     }
     if (form.id === 'pay-form') {
       const ids = values.getAll('charge');
@@ -391,9 +445,14 @@ document.addEventListener('input',event=>{
 });
 
 document.addEventListener('change', async event => {
+  if (event.target.id === 'staff-role') {
+    role = event.target.value;
+    render();
+    notify('Perfil demo · '+employees[role]);
+  }
   if (event.target === memberSelect) {
     const id = memberSelect.value;
-    if (members.some(member => member.id === id)) await update(draft => {draft.memberId = id;});
+    if (registry(state).some(member => member.id === id)) await update(draft => {draft.memberId = id;});
     if (dialog.open) dialog.close();
     const [page,detailId] = route();
     if (detailId && ['comprobantes','pagos'].includes(page)) location.hash = '#'+page;
