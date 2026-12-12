@@ -199,7 +199,7 @@ export function pageHtml(page, id, state, facility) {
     case 'turnos': return bookings(state,facility);
     case 'noticias': return newsPage(state,id==='guardadas'?'':id,id==='guardadas');
     case 'perfil': return profile(state);
-    case 'comision': return boardPage(state);
+    case 'comision': return boardPage(state,id);
     case 'admin': return adminPage(state,id);
     case 'buscar': return searchPage(id,state);
     case 'pagos': return payments(data,id);
@@ -241,6 +241,8 @@ function ledgerSummary(entries) {
 }
 
 function treasuryPage(state,id) {
+  const section=['conciliar','cierres','cuotas'].includes(id)?id:'';
+  if(section)id='';
   const batches = state.closings || [];
   const batch = batches.find(item => String(item.id) === id);
   if (id && !batch) return heading('Cierre no disponible','Consultá el historial de este navegador.',link('tesoreria','Volver'));
@@ -265,6 +267,9 @@ function treasuryPage(state,id) {
   const history = batches.map(item=>row('Cierre '+item.id,formatDay(item.date)+' · '+item.entries.length+' cobros',link('tesoreria/'+item.id,'Ver cierre'))).join('');
   const dues = previewDues(state);
   const billing = card('Cuotas de la familia','<p>Próximo período · '+dues.period+'</p><p>'+dues.items.length+' integrantes · '+currency(total(dues.items))+'</p>'+action('issue-dues','Revisar liquidación',dues.period));
+  if(section==='cuotas')return header+billing;
+  if(section==='conciliar')return header+table;
+  if(section==='cierres')return header+card('Historial de cierres',history||empty('Todavía no hay cierres.'));
   return header+'<div class="stack">'+ledgerSummary(entries)+table+
     (batch ? '' : '<div class="grid cards">'+billing+card('Historial de cierres',history || empty('Todavía no hay cierres.'))+'</div>')+'</div>';
 }
@@ -280,8 +285,7 @@ export function activityFields(item) {
 
 function adminPage(state,id) {
   const tabs = [['panel','Resumen'],['','Socios'],['auditoria','Auditoría'],['turno','Turno de caja'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
-  const top = heading('Administración','Mostrador de prueba · datos compartidos en este navegador',link('tesoreria','Tesorería'))+
-    '<div class="section-actions">'+tabs.map(([key,title])=>link('admin/'+key,title,key===id?'primary':'secondary')).join('')+'</div>';
+  const top=heading(tabs.find(([key])=>key===id)?.[1]||'Socios','Operaciones de prueba');
   if (id === 'auditoria') {
     const rows = (state.audit || []).map(event=>row(escapeHtml(event.description),escapeHtml(event.actor)+' · '+localTime(event.at))).join('');
     return top+card('Movimientos de empleados',rows || empty('Los movimientos nuevos quedarán registrados acá.'));
@@ -394,7 +398,7 @@ export function personFields(person) {
     '<p>Los cambios rigen desde la próxima liquidación. Se conservan saldos y comprobantes anteriores.</p>';
 }
 
-function boardPage(state) {
+function boardPage(state,id) {
   const people = memberOverview(state);
   const active = people.filter(person=>person.active);
   const dues = previewDues(state);
@@ -408,14 +412,16 @@ function boardPage(state) {
     const count = active.filter(person=>person.plan===plan).length;
     return '<div class="plan-bar"><span>'+plan+'</span><progress max="'+Math.max(active.length,1)+'" value="'+count+'"></progress><strong>'+count+'</strong></div>';
   }).join('');
+  const tabs=['categorias','proyeccion','saldos','deportes'];
+  const show=(index,html)=>!tabs.includes(id)||tabs[index]===id?html:'';
   return heading('Comisión Directiva','Indicadores de la familia de prueba · '+formatDay(today()),action('print','Imprimir informe'))+
     '<div class="stack"><div class="figures">'+metric('Socios activos',active.length+' de '+people.length)+
     metric('Cobrado este mes',currency(cash))+metric('Deuda vencida',currency(overdue))+'</div>'+
-    '<div class="grid cards">'+card('Categorías activas',plans)+
-    card('Proyección · '+dues.period,list(row('Cuotas brutas','',currency(total(dues.items)+savings))+
-      row('Bonificaciones','',currency(savings))+row('Cuotas a emitir','',currency(total(dues.items)))))+
-    card('Seguimiento de saldos',list(row('Total pendiente','',currency(gross))+row('Pagos en proceso','',String(pendingCount(state)))+
-      row('Cobros por revisar','',String(openLedger(state).filter(entry=>entry.difference!==0).length))))+
-    card('Participación deportiva',list(catalog(state).map(activity=>row(escapeHtml(activity.title),'Inscriptos',String(roster(state,activity.id).length))).join('')))+
+    '<div class="grid cards">'+show(0,card('Categorías activas',plans))+
+    show(1,card('Proyección · '+dues.period,list(row('Cuotas brutas','',currency(total(dues.items)+savings))+
+      row('Bonificaciones','',currency(savings))+row('Cuotas a emitir','',currency(total(dues.items))))))+
+    show(2,card('Seguimiento de saldos',list(row('Total pendiente','',currency(gross))+row('Pagos en proceso','',String(pendingCount(state)))+
+      row('Cobros por revisar','',String(openLedger(state).filter(entry=>entry.difference!==0).length)))))+
+    show(3,card('Participación deportiva',list(catalog(state).map(activity=>row(escapeHtml(activity.title),'Inscriptos',String(roster(state,activity.id).length))).join(''))))+
     '</div></div>';
 }

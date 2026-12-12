@@ -1,3 +1,4 @@
+import { setupViews } from './views.js';
 import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceipt } from './treasury.js';
 import { news, notices } from './data.js';
 import {
@@ -499,6 +500,7 @@ async function installApp() {
   }
 }
 document.querySelector('#install').addEventListener('click', installApp);
+setupViews();
 document.querySelector('.skip').addEventListener('click', event => {
   event.preventDefault();
   main.focus();

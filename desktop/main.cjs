@@ -82,10 +82,25 @@ async function verifyViews(win) {
     }
     const view = await win.webContents.executeJavaScript("new Promise(resolve=>setTimeout(()=>resolve({title:document.querySelector('main h1')?.textContent,menu:document.querySelectorAll('#management a').length,holder:document.querySelector('.owner strong')?.textContent}),180))");
     results.push({route,...view});
-    if(route==='admin/panel')await require('./verify.cjs')(win,home);
+    if(route==='admin/panel'){
+      await require('./verify.cjs')(win,home);
+      await win.webContents.executeJavaScript(`(async()=>{
+        const q=s=>document.querySelector(s);
+        for(const [key,path,count] of [[2,'admin/turno',3],[3,'tesoreria',4],[4,'comision',5],[0,'inicio',11],[1,'admin/panel',4]]){
+          const picker=q('#workspace-view');
+          picker.value=String(key);picker.dispatchEvent(new Event('change'));
+          await new Promise(r=>setTimeout(r,100));
+          if(location.hash!=='#'+path||!q('main h1')||document.querySelectorAll('#management a').length!==count)throw Error('Vista '+path);
+          q('#toggle-view').click();
+          if(!q('.rail').inert || q('.rail').offsetWidth)throw Error('Plegar');
+          q('#toggle-view').click();
+          if(q('.rail').inert || !q('.rail').offsetWidth)throw Error('Desplegar');
+        }
+      })()`);
+    }
   }
   fs.writeFileSync(report,JSON.stringify(results));
-  app.exit(results.every(item=>item.title && item.menu===15 && item.holder==='Ana Torres')?0:1);
+  app.exit(results.every(item=>item.title && item.menu>=3 && item.holder==='Ana Torres')?0:1);
 }
 
 let main;

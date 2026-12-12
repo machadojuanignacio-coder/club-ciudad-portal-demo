@@ -1,6 +1,10 @@
-# Club Ciudad Gestión 0.4.0 · Demo para Windows x64
+# Club Ciudad Gestión 0.5.0 · Demo para Windows x64
 
-Descargá Club-Ciudad-Gestion-0.4.0-Windows-x64.exe en Releases. Ejecutá el asistente y abrí Club Ciudad Gestión desde Inicio. Esta compilación está sin firma. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
+Descargá Club-Ciudad-Gestion-0.5.0-Windows-x64.exe en Releases. Ejecutá el asistente y abrí Club Ciudad Gestión desde Inicio. La compilación publicada está autofirmada para el piloto. Preferí ClubCiudad-Piloto-0.5.0.zip, que trae el instalador, el certificado público y la verificación manual. Revisá FIRMA.md antes de ejecutar. No instala certificados de confianza. Windows puede mostrar avisos. SHA-256 del verificador Verificar-Piloto.ps1 en el ZIP: 571FAF864F104410FE78CBB27CE8ACABAD12F2ACEDAE630D27A1E30220EC33F6. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
+
+## Selector de vista
+
+Arriba a la derecha elegí Socio, Administración, Caja, Tesorería o Comisión. La pantalla y los enlaces de la derecha cambian juntos. El botón junto al selector pliega el menú y libera espacio. En celular, tocá ese botón para abrirlo sobre la pantalla. El selector organiza las tareas y el perfil de empleado controla los permisos simulados.
 
 ## Recorrido de mostrador
 

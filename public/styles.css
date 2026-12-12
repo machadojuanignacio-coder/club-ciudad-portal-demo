@@ -168,3 +168,44 @@ footer .button{min-height:35px;font-size:13px}
   .demo-nav a:last-child {grid-column:1/-1}
 }
 @media print {.masthead,.staff-role {display:none}}
+
+/* Navegación contextual de la web, la PWA y Windows */
+.workbench .demo-nav,.workbench #desktop,.workbench #portal-note,.workbench:not([data-area="0"]) #mobile {display:none}
+.workbench .layout {grid-template-columns:minmax(0,1fr)}
+.workbench .content {grid-area:1/1;min-width:0}
+.workbench .rail {display:none}
+.workbench.rail-open .layout {grid-template-columns:minmax(0,1fr) 217px}
+.workbench.rail-open .rail {display:block;grid-area:1/2;position:sticky;align-self:start;top:76px;height:calc(100dvh - 76px);background:#102940;border:0;overflow-y:auto;scrollbar-width:thin;padding:14px 12px}
+.workbench[data-portable] .rail {top:68px;height:calc(100dvh - 68px)}
+.view-tools,.rail-heading {display:flex;align-items:center;gap:8px}
+.workbench .toolbar {margin-left:auto}
+.workbench .member select,.workbench .member option {color:#102940;background:#fff}
+.workbench .view-tools select {color:#102940}
+.view-tools select,.view-tools button,.rail-heading button {border:1px solid #cedfea;border-radius:8px;background:#f2f7fc;color:#153754;font:600 14px "Segoe UI",system-ui;min-height:36px;padding:4px 8px;cursor:pointer}
+.view-tools button,.rail-heading button {display:grid;place-items:center;width:36px}
+.view-tools button[aria-expanded=true] {background:#215983;border-color:#34719e;color:white}
+.view-tools svg,#management svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rail-heading {justify-content:space-between;padding:0 0 12px 10px;margin-bottom:7px;color:#eef7ff;border-bottom:1px solid #34516b;font-weight:650;font-size:15px}
+.rail-heading button {background:transparent;border:0;color:#abcde8;font-size:22px}
+#management a {margin:0;color:#d4e5f4;display:flex;align-items:center;gap:10px;font-size:14px;border-radius:7px;padding:11px 10px;font-weight:500}
+#management a:hover,.rail-heading button:hover {background:#193952;color:white}
+#management a[aria-current] {background:#224c6d;box-shadow:inset 3px 0 #78cdf3;color:white}
+.rail-caption {color:#a7c3db;padding:16px 10px;font-size:12px}
+.view-backdrop {display:none}
+@media(max-width:1050px){.workbench .install {display:none}.workbench .member,.workbench .owner {max-width:150px}.workbench .masthead{gap:8px;padding-inline:14px}.workbench.rail-open .layout{grid-template-columns:minmax(0,1fr) 193px}}
+@media(max-width:850px){
+  .workbench .masthead {grid-template-columns:minmax(0,1fr) auto auto;padding:9px 12px}
+  .workbench .member,.workbench .owner {max-width:100%;min-width:0;overflow-wrap:anywhere}
+  .workbench .member {grid-column:2/4;width:clamp(120px,44vw,230px)}
+  .workbench .bell {grid-area:1/2;width:30px;height:32px}
+  .view-tools {grid-area:1/3;gap:4px}
+  .view-tools select {font-size:13px;max-width:126px;padding:3px}
+  .workbench.rail-open .layout {display:block}
+  .workbench.rail-open .rail {position:fixed;inset:0 0 0 auto;height:100dvh;width:min(295px,88vw);z-index:12;padding-top:max(16px,env(safe-area-inset-top));box-shadow:-8px 0 30px #05112633}
+  .rail-open .view-backdrop {display:block;position:fixed;inset:0;width:100%;height:100%;border:0;background:#071c365e;z-index:11}
+  .rail-open body {overflow:hidden}
+  .workbench .brand small {display:none}
+}
+@media(max-width:450px){.workbench .brand strong{font-size:14px}.workbench .brand img{width:25px;height:34px}.workbench .masthead{gap:6px;padding-inline:8px}.view-tools select{max-width:110px}}
+@media(max-width:365px){.workbench .brand strong{display:none}}
+@media print{.workbench.rail-open .layout{display:block}.workbench.rail-open .rail,.view-tools,.view-backdrop{display:none}}
