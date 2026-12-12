@@ -1,4 +1,5 @@
-document.querySelector('.brand small').textContent = 'Gestión de socios · 0.5.0';
+const appVersion = document.documentElement.dataset.appVersion || '0.5.0';
+document.querySelector('.brand small').textContent = 'Gestión de socios · ' + appVersion;
 document.addEventListener('keydown',event=>{
   if (!event.ctrlKey || event.key.toLowerCase()!=='k' || document.querySelector('dialog[open]')) return;
   event.preventDefault();

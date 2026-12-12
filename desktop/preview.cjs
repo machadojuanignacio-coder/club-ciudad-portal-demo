@@ -43,9 +43,13 @@ function start(read,head){
   });
 }
 let live;
-async function open(read,head){
+function stop(){
   live?.stop();
+  live=null;
+}
+async function open(read,head){
+  stop();
   live=await start(read,head);
   await require("electron").shell.openExternal(live.url);
 }
-module.exports={start,project,open};
+module.exports={start,project,open,stop};

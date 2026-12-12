@@ -34,19 +34,30 @@ async function exportCopy(win) {
   } catch (error) { dialog.showErrorBox('Error de exportación',error.message); }
 }
 
+const pkg = require('./package.json');
+
 function desktopMenu(win) {
   const go = (label,route,accelerator) => ({label,accelerator,click:()=>win.loadURL(home+'#'+route)});
   return Menu.buildFromTemplate([
     {label:'Gestión',submenu:[
       go('Resumen','admin/panel','Ctrl+1'),go('Socios','admin','Ctrl+2'),go('Actividades','admin/actividades','Ctrl+3'),
-      go('Turno de caja','admin/turno','Ctrl+4'),go('Cobrar','admin/caja','Ctrl+5'),go('Tesorería','tesoreria','Ctrl+6'),
-      go('Auditoría','admin/auditoria','Ctrl+7'),go('Comisión Directiva','comision','Ctrl+8'),
+      go('Auditoría','admin/auditoria','Ctrl+7'),
+      {type:'separator'},
+      go('Turno y arqueo','admin/turno','Ctrl+4'),go('Cobrar','admin/caja','Ctrl+5'),go('Cobros en caja','admin/recibos'),
+      {type:'separator'},
+      go('Tesorería · Resumen','tesoreria','Ctrl+6'),go('Tesorería · Conciliación','tesoreria/conciliar'),
+      go('Tesorería · Cuotas','tesoreria/cuotas'),go('Tesorería · Cierres','tesoreria/cierres'),
+      {type:'separator'},
+      go('Comisión Directiva','comision','Ctrl+8'),
       {type:'separator'},{label:'Exportar datos locales…',click:()=>exportCopy(win)},
       {label:'Imprimir…',accelerator:'Ctrl+P',click:()=>win.webContents.print()},
       {label:'Salir',role:'quit'}
     ]},
     {label:'Edición',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
-    {label:'Vista',submenu:[go('Portal del socio','inicio','Ctrl+9'),{role:'reload'},{role:'zoomIn'},{role:'zoomOut'},{role:'resetZoom'},{role:'togglefullscreen'}]}
+    {label:'Vista',submenu:[
+      go('Portal del socio','inicio','Ctrl+9'),go('Mi familia','familia'),
+      {type:'separator'},{role:'reload'},{role:'zoomIn'},{role:'zoomOut'},{role:'resetZoom'},{role:'togglefullscreen'}
+    ]}
   ]);
 }
 
@@ -110,12 +121,21 @@ else {
   app.on('window-all-closed',()=>app.quit());
   app.whenReady().then(async()=>{
     protocol.handle('ciudad',serve);
-    const closeDb=require('./database.cjs')(app.getPath('userData'),()=>main,home);
-    app.once('will-quit',closeDb);
+    const closeDb=require('./database.cjs')(app.getPath('userData'),()=>main,home,pkg.version,message=>{
+      if (verify) fs.writeFileSync(report,JSON.stringify({error:message}));
+      else dialog.showErrorBox('Club Ciudad Gestión · Base local',message);
+    });
+    app.once('will-quit',()=>{
+      require('./preview.cjs').stop();
+      closeDb();
+    });
     session.defaultSession.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
     main = new BrowserWindow({width:1390,height:910,minWidth:960,minHeight:640,show:false,
       icon:path.join(root,'assets','icon-192.png'),backgroundColor:'#eff4f9',
       webPreferences:{preload:path.join(__dirname,"preload.cjs"),nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    main.webContents.on('render-process-gone',(_event,details)=>{
+      if (!verify) dialog.showErrorBox('Club Ciudad Gestión','La ventana se detuvo inesperadamente ('+details.reason+').');
+    });
     main.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(home))event.preventDefault();});
     main.webContents.setWindowOpenHandler(({url})=>{
       const parsed = new URL(url);

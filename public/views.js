@@ -42,16 +42,18 @@ export function setupViews(){
   backdrop.onclick=close;
   compact.addEventListener('change',()=>expand(!compact.matches&&wide));
   document.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!rail.inert&&!find('dialog[open]'))close();
+    if(event.key==='Escape'&&compact.matches&&!rail.inert&&!find('dialog[open]')&&!event.target?.closest?.('input,textarea,select'))close();
     if(event.key==='Tab'&&compact.matches&&!rail.inert){
       const nodes=rail.querySelectorAll('button,a');
-      if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes[nodes.length-1].focus();}
-      else if(!event.shiftKey&&document.activeElement===nodes[nodes.length-1]){event.preventDefault();nodes[0].focus();}
+      if(nodes.length){
+        if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes[nodes.length-1].focus();}
+        else if(!event.shiftKey&&document.activeElement===nodes[nodes.length-1]){event.preventDefault();nodes[0].focus();}
+      }
     }
   });
   picker.onchange=()=>{
     location.hash=catalog[Number(picker.value)][1][0];
-    expand(!compact.matches,true);
+    expand(compact.matches?false:wide);
   };
   panel.onclick=event=>{
     if(event.target.closest('button'))close();
@@ -62,6 +64,10 @@ export function setupViews(){
     const [page,detail]=path.split('/');
     let active=path;
     if(page==='tesoreria'&&detail&&!catalog[3].slice(1).some(([key])=>key===path))active='tesoreria/cierres';
+    if(page==='admin'&&detail&&!catalog[1].slice(1).concat(catalog[2].slice(1)).some(([key])=>key===path)){
+      active=detail==='recibos'?'admin/recibos':'admin';
+    }
+    if(page==='comision'&&detail&&!catalog[4].slice(1).some(([key])=>key===path))active='comision';
     if(!['admin','tesoreria','comision'].includes(page))active=({buscar:'inicio',debito:'cuenta',contenido:'inicio'}[page]||page);
     const index=Math.max(0,catalog.findIndex(row=>row.slice(1).some(([key])=>key===active)));
     const [title,...links]=catalog[index];

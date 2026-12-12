@@ -153,6 +153,7 @@ const activityChargeId = (id, day) => 'actividad-' + id + '-' + day.slice(0,7);
 export function activityPaymentStatus(account, id, day = today()) {
   const key = activityChargeId(id,day);
   if (account.charges.some(charge => charge.id === key)) return 'pending';
+  if (account.plans?.some(plan => plan.source.some(item => item.id === key))) return 'financed';
   if (account.receipts.some(receipt => receipt.items.some(item => item.id === key))) return 'paid';
   return 'new';
 }
@@ -180,11 +181,14 @@ export function normalized(text) {
 export function matches(query, ...fields) {
   return normalized(query).split(/\s+/).every(word => normalized(fields.join(' ')).includes(word));
 }
-const quoteCsv = value => '"' + String(value).replaceAll('"','""') + '"';
+export function csvCell(value) {
+  const text = String(value ?? '').replaceAll('"','""');
+  return '"' + (typeof value === 'string' && /^[=+@-]/.test(text) ? "'" : '') + text + '"';
+}
 export function receiptCsv(receipts) {
   return '\ufeff' + [['Comprobante','Fecha','Concepto','Importe ARS'],
     ...receipts.flatMap(receipt => receipt.items.map(item => [receipt.id,receipt.date,item.label,item.amount]))
-  ].map(row => row.map(quoteCsv).join(';')).join('\r\n');
+  ].map(row => row.map(csvCell).join(';')).join('\r\n');
 }
 export function calendarFile(booking, now = new Date()) {
   const moment = (date, time) => new Date(date + 'T' + time + ':00-03:00').toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
@@ -291,7 +295,14 @@ export function memberOverview(state) {
 }
 
 export function balancesCsv(state) {
-  const rows = memberOverview(state).map(person=>[person.number,person.name,person.balance,person.overdue,person.due || '',person.enrolled]);
+  const rows = memberOverview(state).map(person=>[
+    csvCell(person.number),
+    csvCell(person.name),
+    person.balance,
+    person.overdue,
+    csvCell(person.due || ''),
+    person.enrolled
+  ]);
   return '\ufeffSocio;Nombre;Saldo ARS;Vencido ARS;Primer vencimiento;Inscripciones\r\n'+rows.map(row=>row.join(';')).join('\r\n');
 }
 
@@ -309,7 +320,9 @@ export function savePerson(state,values,previous) {
   if (!/^[\p{L}][\p{L}\p{M} .’'-]{1,79}$/u.test(name)) throw new Error('Usá un nombre de ejemplo de 2 a 80 caracteres.');
   if (!Object.hasOwn(categories,values.plan) || !Number.isInteger(discount) || discount<0 || discount>100) throw new Error('Revisá la categoría y el porcentaje.');
   const active = values.active==='on';
-  if (!active && (!existing || existing.id==='ana')) throw new Error('La titular y las altas nuevas deben estar activas.');
+  if (!active && (!existing || (current(state,existing.id).holder || 'ana') === existing.id)) {
+    throw new Error('Los titulares y las altas nuevas deben estar activos.');
+  }
   const person = {id:existing?.id || referenceId('socio-'),name,plan:values.plan,category:values.plan,
     number:existing?.number || 'DEMO-'+(1042+people.length),discount,active};
   if (existing) {
@@ -335,10 +348,19 @@ export const employees = {
   tesoreria:'Tesorería · Pablo',
   consulta:'Consulta · Elena'
 };
+export function configureStaff(state) {
+  for (const key of Object.keys(employees)) if (key.startsWith('emp-')) { delete employees[key]; delete rights[key]; }
+  for (const [key, profile] of Object.entries(state.staff || {})) {
+    if (/^emp-[a-f0-9-]+$/.test(key) && !profile.disabled) {
+      employees[key] = profile.name;
+      rights[key] = profile.rights;
+    }
+  }
+}
 const rights = {
-  secretaria:['person','edit-activity','staff-add','staff-remove','staff-charge'],
+  secretaria:['record','gate','person','edit-activity','staff-add','staff-remove','staff-charge'],
   caja:['start-shift','end-shift','counter-payment'],
-  tesoreria:['review','close-batch','issue-dues','ledger-csv','balances'],
+  tesoreria:['plan','review','close-batch','issue-dues','ledger-csv','balances'],
   consulta:[]
 };
 export function permitted(role,operation) {
@@ -348,5 +370,5 @@ export function permitted(role,operation) {
 export function auditChange(state,role,operation,description) {
   if (!permitted(role,operation)) throw new Error('Tu perfil de demostración no permite esta operación.');
   state.audit ??= [];
-  state.audit.unshift({at:new Date().toISOString(),actor:employees[role],operation,description});
+  state.audit.unshift({at:new Date().toISOString(),actor:employees[role] || role,operation,description});
 }

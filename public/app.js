@@ -2,9 +2,13 @@ import { setupViews } from './views.js';
 import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceipt } from './treasury.js';
 import { news, notices } from './data.js';
 import {
-  STORAGE_KEY, auditChange, employees, permitted, registry, savePerson, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
+  STORAGE_KEY, auditChange, configureStaff, employees, permitted, registry, savePerson, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
   finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, catalog, enrollMember, registerCounterPayment, roster, saveActivity, today, total
 } from './domain.js';
+import { holder } from './records.js';
+import {
+  createStorage, renderPage, afterRender, extraActions, personModalExtras, onPersonSaved, onMemberEvent, onDuesIssued
+} from './platform.js';
 import { personFields, activityFields, activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
 
 const main = document.querySelector('#contenido');
@@ -14,17 +18,17 @@ const mobile = document.querySelector('#mobile');
 const bell = document.querySelector('#bell');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
-let storage;
-try { storage = window.localStorage; } catch { storage = null; }
-let state = readStored(storage) || makeDemo();
+const store = createStorage(STORAGE_KEY, readStored, makeDemo);
+let state = store.initialState;
 let facility = '';
 let installPrompt;
 let modalSubmit;
 let toastTimer;
 
 let role = 'direccion';
+try { role = sessionStorage.getItem('profile') || 'direccion'; } catch {}
 let operation = '';
-const staffActions = new Set(['person','staff-add','staff-remove','staff-charge','edit-activity','start-shift','end-shift',
+const staffActions = new Set(['team','gate','plan','record','person','staff-add','staff-remove','staff-charge','edit-activity','start-shift','end-shift',
   'counter-payment','issue-dues','review','close-batch','balances','ledger-csv']);
 const memberLabel = memberSelect.closest('label');
 memberLabel.querySelector('span').textContent = 'Ver cuenta de';
@@ -36,21 +40,26 @@ document.querySelector('#footer').innerHTML = '<p>Demostración con datos fictic
 document.querySelector('#portal-note').innerHTML = '<div class="portal-note"><strong>Modo demostración</strong><p>Los cambios quedan en este navegador.</p>'+external('inicio','Portal oficial')+'</div>';
 
 function route() {
-  const [page,id = ''] = location.hash.slice(1).split('/');
-  try { return [page === 'contenido' || !page ? 'inicio' : page,decodeURIComponent(id)]; }
+  const parts = location.hash.slice(1).split('/');
+  const page = parts[0];
+  const id = parts.slice(1).join('/');
+  try { return [page === 'contenido' || !page ? 'inicio' : page, decodeURIComponent(id)]; }
   catch { return ['inicio','']; }
 }
 
 function render(focus = false) {
   const [page,id] = route();
   const people = registry(state);
-  const holder = people.find(item=>item.id==='ana');
-  const selected = people.find(item=>item.id===state.memberId);
-  owner.innerHTML = '<small>Titular</small><strong>'+escapeHtml(holder.name)+'</strong>';
-  memberSelect.innerHTML = people.map(member => '<option value="'+member.id+'">'+escapeHtml(member.name)+'</option>').join('');
+  configureStaff(state);
+  if (!employees[role]) role = 'consulta';
+  const selected = people.find(item=>item.id===state.memberId) || people[0];
+  state.memberId = selected.id;
+  const familyHolder = people.find(item=>item.id===holder(state,selected.id)) || people[0];
+  owner.innerHTML = '<small>Titular</small><strong>'+escapeHtml(familyHolder.name)+'</strong>';
+  memberSelect.innerHTML = people.map(member => '<option value="'+escapeHtml(member.id)+'">'+escapeHtml(member.name)+'</option>').join('');
   memberSelect.value = selected.id;
   memberSelect.title = selected.name;
-  memberLabel.querySelector('span').textContent = selected.id===holder.id ? 'Ver cuenta de' : 'Cuenta de '+selected.name;
+  memberLabel.querySelector('span').textContent = selected.id===familyHolder.id ? 'Ver cuenta de' : 'Cuenta de '+selected.name;
   desktop.innerHTML = navLinks(page);
   mobile.innerHTML = navLinks(page,true);
   const unread = activeNotices(current(state)).filter(item => !current(state).read.includes(item.id)).length;
@@ -59,9 +68,15 @@ function render(focus = false) {
   const section = ['familia','admin','tesoreria','comision'].includes(page) ? page : 'inicio';
   const tabs = [['inicio','Socio'],['familia','Mi familia'],['admin','Administración'],['tesoreria','Tesorería'],['comision','Comisión']];
   main.innerHTML = '<nav class="demo-nav" aria-label="Vistas de la demo">'+tabs.map(([key,title]) =>
-    '<a href="#'+key+'" '+(section === key ? 'aria-current="page"' : '')+'>'+title+'</a>').join('')+'</nav>'+pageHtml(page,id,state,facility);
+    '<a href="#'+key+'" '+(section === key ? 'aria-current="page"' : '')+'>'+title+'</a>').join('')+'</nav>'+
+    renderPage(page,id,state,role,()=>pageHtml(page,id,state,facility,role));
+  afterRender(memberId => {
+    if (memberId && registry(state).some(item => item.id === memberId) && state.memberId !== memberId) {
+      update(draft => { draft.memberId = memberId; }).catch(() => {});
+    }
+  });
   if (['admin','tesoreria'].includes(page)) {
-    const roles = Object.entries(employees).map(([key,label])=>'<option value="'+key+'" '+(key===role?'selected':'')+'>'+label+'</option>').join('');
+    const roles = Object.entries(employees).map(([key,label])=>'<option value="'+escapeHtml(key)+'" '+(key===role?'selected':'')+'>'+escapeHtml(label)+'</option>').join('');
     main.querySelector('.demo-nav').insertAdjacentHTML('afterend','<label class="staff-role">Perfil de prueba<select id="staff-role">'+roles+'</select></label>');
     for (const button of main.querySelectorAll('[data-action],#counter-form button')) {
       const key = button.dataset.action || 'counter-payment';
@@ -88,15 +103,12 @@ function notify(message) {
 
 async function update(change) {
   const commit = () => {
-    const durable = readStored(storage);
-    const draft = structuredClone(durable || state);
+    const durable = store.read();
+    if (store.strictPersistence && !durable) throw new Error('No se pudo leer la base.');
+    const draft = store.strictPersistence ? durable : structuredClone(durable || state);
     draft.memberId = state.memberId;
     const result = change(draft);
-    try {
-      storage?.setItem(STORAGE_KEY, JSON.stringify(draft));
-    } catch {
-      storage = null;
-    }
+    store.write(draft);
     state = draft;
     return result;
   };
@@ -104,18 +116,20 @@ async function update(change) {
 }
 
 function modal(title, markup, onSubmit, label = 'Confirmar', memberId = state.memberId) {
-  dialog.innerHTML = '<form id="modal-form"><h2 id="dialog-title">'+title+'</h2>'+markup+
+  dialog.innerHTML = '<form id="modal-form"><h2 id="dialog-title">'+escapeHtml(title)+'</h2>'+markup+
     '<div class="actions"><button class="button secondary" type="button" data-action="close-dialog">'+(onSubmit?'Volver':'Cerrar')+'</button>'+
-    (onSubmit ? '<button class="button primary">'+label+'</button>' : '')+'</div></form>';
+    (onSubmit ? '<button class="button primary">'+escapeHtml(label)+'</button>' : '')+'</div></form>';
   const key = operation;
   const actor = role;
   modalSubmit = onSubmit ? values => update(draft => {
     if (staffActions.has(key) && !permitted(actor,key)) throw new Error('Perfil sin permiso para esta operación.');
-    const result = onSubmit(draft,memberId,values);
+    const result = onSubmit(draft,memberId,values,actor);
     if (staffActions.has(key)) {
       const person = registry(draft).find(item=>item.id===memberId);
-      const subject = ['staff-charge','staff-remove','staff-add','counter-payment'].includes(key) ? ' · '+person.name : '';
-      const detail = typeof result === 'string' ? result : result.message;
+      const needsSubject = ['staff-charge','staff-remove','staff-add','counter-payment'].includes(key);
+      const subject = needsSubject && person && !title.includes(person.name) ? ' · '+person.name : '';
+      const detail = typeof result === 'string' ? result : (result.auditDetail || result.message);
+      if (needsSubject) onMemberEvent(draft,memberId,actor,title+' · '+detail);
       auditChange(draft,actor,key,title+subject+' · '+detail);
     }
     return result;
@@ -157,34 +171,47 @@ function staffChange(value,remove) {
   const [memberId,id] = value.split('/');
   const member = registry(state).find(person=>person.id===memberId);
   const item = catalog(state).find(activity=>activity.id===id);
-  modal(remove?'Dar de baja':'Cargar arancel','<p>'+member.name+' · '+escapeHtml(item.title)+'</p><p>'+
+  modal(remove?'Dar de baja':'Cargar arancel','<p>'+escapeHtml(member.name)+' · '+escapeHtml(item.title)+'</p><p>'+
     (remove?'Los cargos ya emitidos se conservan.':'Se sumarán '+currency(item.fee)+' a la cuenta.')+'</p>',
     (draft,selected)=>{
       if (remove) {
         enrollMember(draft,selected,id,true);
-        return 'Baja registrada.';
+        return {message:'Baja registrada.',auditDetail:item.title+' · Baja registrada'};
       }
       if (catalog(draft).find(activity=>activity.id===id)?.fee !== item.fee) throw new Error('Cambió el importe.');
       addActivityCharge(current(draft,selected),id,today(),catalog(draft));
-      return 'Arancel registrado.';
+      return {message:'Arancel registrado.',auditDetail:item.title+' · '+currency(item.fee)};
     },'Confirmar',memberId);
 }
 
 const actions = {
+  ...extraActions(()=>[state,role],modal,notify),
   person: id => {
     const original = registry(state).find(item=>item.id===id);
-    modal(original?'Editar ficha':'Alta en la familia demo',personFields(original),(draft,memberId,values)=>{
+    modal(original?'Editar ficha':'Nueva ficha',personModalExtras(state,original)+personFields(original,state),(draft,memberId,values,actor)=>{
       const saved = savePerson(draft,Object.fromEntries(values),original);
+      onPersonSaved(draft,saved,original,values,actor);
       return saved.number+' · '+saved.name+' · '+saved.plan+' · '+saved.discount+'% · '+(saved.active?'Activo':'Baja');
     },'Guardar ficha');
   },
-  balances: () => download('saldos-demo.csv','text/csv;charset=utf-8',balancesCsv(state)),
+  balances: async () => {
+    const csv = balancesCsv(state);
+    const count = registry(state).length;
+    await update(draft => {
+      auditChange(draft,role,'balances','Exportar saldos CSV · '+count+' socios');
+    });
+    download('saldos-demo.csv','text/csv;charset=utf-8',csv);
+    render();
+    notify('Saldos exportados en CSV.');
+  },
   'start-shift': () => modal('Abrir caja demo',
     '<label class="field">Responsable de ejemplo<input name="operator" required maxlength="45" placeholder="Ej. Mostrador 1"></label>'+
     '<label class="field">Fondo inicial en pesos<input name="float" type="number" required min="0" max="999999999" value="0"></label>',
     (draft,member,values)=>{
-      openCounter(draft,values.get('operator'),Number(values.get('float')));
-      return 'Caja abierta.';
+      const operator = values.get('operator').trim();
+      const float = Number(values.get('float'));
+      openCounter(draft,operator,float);
+      return {message:'Caja abierta.',auditDetail:'Responsable '+operator+' · Fondo inicial '+currency(float)};
     },'Abrir turno'),
   'end-shift': () => {
     const snapshot = counterTotals(state);
@@ -194,8 +221,14 @@ const actions = {
       '<p id="difference" aria-live="polite"></p>'+
       '<label class="field">Observación del cierre<input name="note" maxlength="180" placeholder="Obligatoria si hay diferencia"></label>',
       (draft,member,values)=>{
-        closeCounter(draft,snapshot,Number(values.get('counted')),values.get('note'));
-        return 'Turno cerrado y guardado en el historial.';
+        const counted = Number(values.get('counted'));
+        const note = values.get('note').trim();
+        closeCounter(draft,snapshot,counted,note);
+        const diff = counted - snapshot.expected;
+        return {
+          message:'Turno cerrado y guardado en el historial.',
+          auditDetail:snapshot.operator+' · Esperado '+currency(snapshot.expected)+' · Contado '+currency(counted)+' · Diferencia '+currency(diff)+(note?' · '+note:'')
+        };
       },'Cerrar turno');
     const counter = dialog.querySelector('[name=counted]');
     counter.addEventListener('input',()=>{
@@ -206,13 +239,16 @@ const actions = {
   counter: id => openMember(id,'admin/caja'),
   'open-receipt': value => {
     const [member,id] = value.split('/');
-    return openMember(member,'comprobantes/'+id);
+    return openMember(member,'admin/recibos/'+encodeURIComponent(member)+'/'+encodeURIComponent(id));
   },
   'edit-activity': id => {
     const item = catalog(state).find(activity=>activity.id===id);
     modal(item?'Editar actividad':'Crear actividad',activityFields(item),(draft,memberId,values)=>{
-      saveActivity(draft,Object.fromEntries(values),item);
-      return 'Catálogo actualizado para socios y empleados.';
+      const saved = saveActivity(draft,Object.fromEntries(values),item);
+      return {
+        message:'Catálogo actualizado para socios y empleados.',
+        auditDetail:saved.title+' · '+saved.category+' · '+currency(saved.fee)+' · Cupo '+saved.capacity+(saved.paused?' · Pausada':'')
+      };
     },'Guardar actividad');
   },
   'staff-add': memberId => {
@@ -220,13 +256,17 @@ const actions = {
       !(roster(state,item.id).length >= item.capacity));
     if (!available.length) return notify('No hay actividades con vacantes para este socio.');
     modal('Inscribir a '+registry(state).find(person=>person.id===memberId).name,
-      '<label class="field">Actividad<select name="activity">'+available.map(item=>'<option value="'+item.id+'">'+escapeHtml(item.title)+' · '+currency(item.fee)+'</option>').join('')+'</select></label>'+
+      '<label class="field">Actividad<select name="activity">'+available.map(item=>'<option value="'+escapeHtml(item.id)+'">'+escapeHtml(item.title)+' · '+currency(item.fee)+'</option>').join('')+'</select></label>'+
       '<label class="option"><input type="checkbox" name="bill" checked> Cargar el arancel del mes si falta</label>',
       (draft,selected,values)=>{
         const id = values.get('activity');
-        if (JSON.stringify(available.find(item=>item.id===id)) !== JSON.stringify(catalog(draft).find(item=>item.id===id))) throw new Error('Cambió la actividad. Revisá el importe.');
+        const chosen = available.find(item=>item.id===id);
+        if (JSON.stringify(chosen) !== JSON.stringify(catalog(draft).find(item=>item.id===id))) throw new Error('Cambió la actividad. Revisá el importe.');
         enrollMember(draft,selected,id,false,values.has('bill'));
-        return 'Inscripción registrada.';
+        return {
+          message:'Inscripción registrada.',
+          auditDetail:chosen.title+' ('+currency(chosen.fee)+')'+(values.has('bill')?' · Con arancel':'')
+        };
       },'Confirmar inscripción',memberId);
   },
   'staff-remove': value => staffChange(value,true),
@@ -234,34 +274,68 @@ const actions = {
 
   'member-account': id => openMember(id,'cuenta'),
   'member-turns': id => openMember(id,'turnos'),
-  'ledger-csv': id => {
-    const entries = id ? state.closings.find(batch => String(batch.id) === id).entries : openLedger(state);
-    download('tesoreria-demo-'+(id || 'abierto')+'.csv','text/csv;charset=utf-8',ledgerCsv(entries));
+  'ledger-csv': async id => {
+    const batch = id ? state.closings?.find(item => String(item.id) === id) : null;
+    const entries = batch ? batch.entries : openLedger(state);
+    const csv = ledgerCsv(entries);
+    const scopeLabel = batch ? 'Cierre '+batch.id : 'Lote abierto';
+    await update(draft => {
+      auditChange(draft,role,'ledger-csv','Exportar libro CSV · '+scopeLabel+' ('+entries.length+' cobros)');
+    });
+    download('tesoreria-demo-'+(id || 'abierto')+'.csv','text/csv;charset=utf-8',csv);
+    render();
+    notify('Libro de tesorería exportado en CSV.');
   },
   review: key => {
     const entry = openLedger(state).find(item => item.key === key);
     if (!entry) return notify('El movimiento ya está cerrado.');
     const previous = state.reviews?.[key];
-    modal('Conciliar cobro demo','<p>'+escapeHtml(entry.member)+' · Bruto '+currency(entry.gross)+'</p>'+
+    modal('Conciliar cobro demo','<p>'+escapeHtml(entry.member)+' · '+escapeHtml(entry.receipt)+' · Bruto '+currency(entry.gross)+'</p>'+
+      (entry.shiftOpen ? '<p>Aviso: este cobro pertenece a un turno de caja todavía abierto.</p>' : '')+
       '<p>Ingresá los importes del resumen simulado en pesos enteros. La diferencia es el bruto menos los descuentos y el neto.</p>'+
       '<label class="field">Descuentos y comisiones<input name="fee" type="number" required min="0" max="'+entry.gross+'" value="'+(entry.fee ?? 0)+'"></label>'+
       '<label class="field">Neto acreditado<input name="net" type="number" required min="0" max="999999999" value="'+(entry.net ?? '')+'"></label>',
-      (draft,memberId,values) => reviewReceipt(draft,key,Number(values.get('fee')),Number(values.get('net')),previous)
-        ? 'Cobro conciliado.' : 'Diferencia registrada. Revisá los importes antes del cierre.','Guardar revisión');
+      (draft,memberId,values) => {
+        const fee = Number(values.get('fee'));
+        const net = Number(values.get('net'));
+        const balanced = reviewReceipt(draft,key,fee,net,previous);
+        const diff = entry.gross - fee - net;
+        return {
+          message:balanced ? 'Cobro conciliado.' : 'Diferencia registrada. Revisá los importes antes del cierre.',
+          auditDetail:entry.receipt+' ('+entry.member+') · Bruto '+currency(entry.gross)+' · Descuentos '+currency(fee)+' · Neto '+currency(net)+(diff ? ' · Diferencia '+currency(diff) : ' · Conciliado')
+        };
+      },'Guardar revisión');
   },
   'close-batch': () => {
     const entries = openLedger(state);
     modal('Cerrar lote demo','<p>Se archivarán '+entries.length+' cobros conciliados. El detalle quedará disponible en el historial.</p>',
-      draft => 'Cierre '+closeBatch(draft,entries).id+' registrado.','Confirmar cierre');
+      draft => {
+        const batch = closeBatch(draft,entries);
+        const gross = entries.reduce((sum,item)=>sum+item.gross,0);
+        return {
+          message:'Cierre '+batch.id+' registrado.',
+          auditDetail:'Cierre '+batch.id+' · '+entries.length+' cobros · Bruto '+currency(gross)
+        };
+      },'Confirmar cierre');
   },
   'issue-dues': period => {
     const dues = previewDues(state);
-    modal('Liquidación demo · '+period,dues.items.map(item=>'<p>'+item.member.name+' · '+currency(item.amount)+'</p>').join('')+
-      '<p>Vencimiento · '+formatDay(period+'-10')+'</p><p>Los importes de ejemplo se sumarán a las cuentas de la familia.</p>',
-      draft => {
+    const grouped = registry(state).filter(p=>holder(state,p.id)===p.id).map(p=>{
+      const items = dues.items.filter(i=>holder(state,i.member.id)===p.id);
+      if (!items.length) return '';
+      return '<strong>'+escapeHtml(p.name)+' · '+currency(total(items))+'</strong>'+items.map(i=>'<p>'+escapeHtml(i.member.name)+' · '+currency(i.amount)+'</p>').join('');
+    }).join('');
+    modal('Liquidación demo · '+period,'<p>Total del padrón · '+currency(total(dues.items))+'</p>'+grouped+
+      '<p>Vencimiento · '+formatDay(period+'-10')+'</p><p>Los importes de ejemplo se sumarán a las cuentas del padrón.</p>',
+      (draft,memberId,values,actor) => {
         if (JSON.stringify(previewDues(draft)) !== JSON.stringify(dues)) throw new Error('Cambió la liquidación. Revisá los importes.');
         issueDues(draft,period);
-        return {message:'Cuotas generadas.',route:'familia'};
+        onDuesIssued(draft,dues,period,actor,currency);
+        return {
+          message:'Cuotas generadas para el período '+period+'.',
+          auditDetail:'Período '+period+' · '+dues.items.length+' socios · Total '+currency(total(dues.items)),
+          route:'tesoreria/cuotas'
+        };
       },'Generar cuotas demo');
   },
 
@@ -361,6 +435,7 @@ document.addEventListener('submit', async event => {
     }
     if (form.id === 'counter-form') {
       if (!permitted(role,'counter-payment')) return notify('Este perfil no puede cobrar.');
+      if (!state.shift) return notify('Abrí la caja o revisá el turno actual.');
       const ids = values.getAll('charge');
       const items = current(state).charges.filter(charge=>ids.includes(charge.id));
       if (!items.length) return notify('Seleccioná al menos un cargo.');
@@ -370,11 +445,15 @@ document.addEventListener('submit', async event => {
       if (!reference && method !== 'Efectivo') return notify('Ingresá una referencia ficticia para identificar el cobro.');
       const member = registry(state).find(person=>person.id===selected);
       operation = 'counter-payment';
-      modal('Confirmar cobro demo','<p>'+member.name+' · '+escapeHtml(method)+' '+escapeHtml(reference)+'</p>'+
+      modal('Confirmar cobro demo','<p>'+escapeHtml(member.name)+' · '+escapeHtml(method)+' '+escapeHtml(reference)+'</p>'+
         items.map(item=>'<p>'+escapeHtml(item.label)+' · '+currency(item.amount)+'</p>').join('')+
         '<strong>Total '+currency(total(items))+'</strong>',(draft,memberId)=>{
           const receipt = registerCounterPayment(draft,memberId,ids,method,reference,total(items),shiftId);
-          return {message:'Cobro registrado en Caja y Tesorería.',route:'comprobantes/'+receipt.id};
+          return {
+            message:'Cobro registrado en Caja y Tesorería.',
+            auditDetail:receipt.id+' · '+method+(reference?' '+reference:'')+' · '+currency(total(items)),
+            route:'admin/recibos/'+encodeURIComponent(memberId)+'/'+encodeURIComponent(receipt.id)
+          };
         },'Registrar cobro');
       operation = '';
     }
@@ -395,7 +474,7 @@ document.addEventListener('submit', async event => {
       try {
         const result = await modalSubmit(values);
         dialog.close();
-        if (result?.route && selected === state.memberId) location.hash = '#'+result.route;
+        if (result?.route && selected === state.memberId && location.hash !== '#'+result.route) location.hash = '#'+result.route;
         else render();
         notify(result?.message || result);
       } finally {
@@ -440,7 +519,8 @@ document.addEventListener('input',event=>{
   const filter = document.querySelector('#find-status').value;
   const cards = [...main.querySelectorAll('[data-search]')];
   for (const card of cards) {
-    card.hidden = !matches(query,card.dataset.search) || !card.dataset.balance.includes(filter);
+    const flags = card.dataset.balance.split(/\s+/);
+    card.hidden = !matches(query,card.dataset.search) || (filter && !flags.includes(filter));
   }
   document.querySelector('#no-results').hidden = cards.some(card=>!card.hidden);
 });
@@ -448,15 +528,16 @@ document.addEventListener('input',event=>{
 document.addEventListener('change', async event => {
   if (event.target.id === 'staff-role') {
     role = event.target.value;
+    try { sessionStorage.setItem('profile',role); } catch {}
     render();
-    notify('Perfil demo · '+employees[role]);
+    notify('Perfil demo · '+(employees[role] || role));
   }
-  if (event.target === memberSelect) {
-    const id = memberSelect.value;
+  if (event.target === memberSelect || event.target.id === 'counter-member') {
+    const id = event.target.value;
     if (registry(state).some(member => member.id === id)) await update(draft => {draft.memberId = id;});
     if (dialog.open) dialog.close();
     const [page,detailId] = route();
-    if (detailId && ['comprobantes','pagos'].includes(page)) location.hash = '#'+page;
+    if (event.target === memberSelect && detailId && ['comprobantes','pagos'].includes(page)) location.hash = '#'+page;
     else render();
   }
   if (event.target.id === 'facility') {
@@ -478,8 +559,8 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('storage', event => {
   if (event.key !== STORAGE_KEY) return;
   const previousMember = state.memberId;
-  state = readStored(storage) || makeDemo();
-  state.memberId = previousMember;
+  state = store.read() || makeDemo();
+  if (registry(state).some(member => member.id === previousMember)) state.memberId = previousMember;
   if (dialog.open) dialog.close();
   render();
 });

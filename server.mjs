@@ -33,7 +33,7 @@ createServer(async (request, response) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-cache',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
   });
   if (request.method === 'HEAD') response.end();
   else createReadStream(path).on('error', () => response.destroy()).pipe(response);

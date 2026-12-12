@@ -52,3 +52,35 @@ test('Web local restringida a una familia, actualizada y sin notas internas',asy
   current(s).charges=[];assert.equal((await (await fetch(endpoint,options)).json())[0].charges.length,0);
  }finally{view.stop();}
 });
+test('Desktop inyecta versión desde package.json y conserva paneles de Resumen',async()=>{
+ const fs=await import('node:fs');
+ const pkg=JSON.parse(fs.readFileSync(new URL('./package.json',import.meta.url),'utf8'));
+ const html=fs.readFileSync(new URL('./portal/index.html',import.meta.url),'utf8');
+ assert.match(html,new RegExp(`data-app-version="${pkg.version.replaceAll('.','\\.')}"`));
+ const {desktopPage}=await import('./portal/workspace.js');
+ const s=makeDemo();
+ const panel=desktopPage('admin','panel',s,'direccion',()=>'');
+ assert.match(panel,/Ocupación de actividades/);
+ assert.match(panel,/Pagos online/);
+ assert.match(panel,/summary-panels/);
+});
+test('SQLite crea respaldo automático al cambiar de versión',async()=>{
+ const fs=await import('node:fs');
+ const os=await import('node:os');
+ const path=await import('node:path');
+ const {default:database}=await import('./database.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ccba-db-test-'));
+ try{
+  const first=database.openStore(dir,'0.4.0');
+  first.write(JSON.stringify(makeDemo()));
+  first.close();
+  const upgraded=database.openStore(dir,'0.5.0');
+  assert.ok(upgraded.read().includes('ana@example.test'));
+  upgraded.close();
+  const backups=fs.readdirSync(path.join(dir,'backups')).filter(name=>name.startsWith('gestion-demo-v0.4.0-'));
+  assert.equal(backups.length,1);
+  assert.ok(fs.readFileSync(path.join(dir,'backups',backups[0]),'utf8').includes('ana@example.test'));
+ }finally{
+  fs.rmSync(dir,{recursive:true,force:true});
+ }
+});
