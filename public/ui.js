@@ -1,7 +1,7 @@
 import { openLedger, pendingCount, previewDues } from './treasury.js';
 import { legacyBase, news, notices, official } from './data.js';
 import { categories, seatsLeft, waitlist, registry, counterTotals, memberOverview, catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, permitted, today, total } from './domain.js';
-import { family, holder } from './records.js';
+import { family, fitness, holder } from './records.js';
 import { accessPage, benefitsPage, boardCharts, bulletinsPage, carnetPage, courtsPage, seedCallout } from './extras.js';
 import { applicationPage, applicationsAdminPage, attendanceAdminPage, eventsAdminPage, eventsPage, guestsPage, reportsPage, requestsAdminPage, requestsPage, servicesBoard, waitlistControls } from './servicios-ui.js';
 import { memberAttendance } from './servicios.js';
@@ -382,24 +382,80 @@ function adminPage(state,id,role='direccion') {
         '<label class="field">Referencia ficticia (opcional en efectivo)<input name="reference" maxlength="50" placeholder="Ej. TR-1024"></label><button class="button primary">Revisar cobro demo</button>' :
         empty('Sin cargos disponibles para cobrar en caja.'))+'</form>')+'</div>';
   }
-  const filters = '<div class="member-tools"><input type="search" id="find-member" aria-label="Buscar socio" placeholder="Nombre, número, categoría o actividad">'+
-    '<select id="find-status" aria-label="Filtrar socios"><option value="">Todos los socios</option><option value="active">Activos</option><option value="due">Con saldo</option><option value="late">Con deuda vencida</option><option value="paid">Al día</option><option value="inactive">Bajas</option></select>'+
-    action('balances','Exportar saldos CSV')+'</div><p id="no-results" hidden>Sin coincidencias. Probá otro nombre o filtro.</p>';
-  return top+'<div class="section-actions">'+action('person','Agregar integrante','','primary')+'</div>'+filters+'<div class="grid cards">'+memberOverview(state).map(member=>{
-    const account = current(state,member.id);
+  const view = directoryView;
+  const option = (value,label,current) => '<option value="'+value+'" '+(value===current?'selected':'')+'>'+label+'</option>';
+  const tools = '<div class="member-tools directory-tools"><input type="search" id="find-member" aria-label="Buscar socio" placeholder="Buscar por nombre, número, categoría, actividad o correo" value="'+escapeHtml(view.query)+'">'+
+    '<select id="find-status" aria-label="Filtrar socios">'+[['','Todos los socios'],['active','Activos'],['due','Con saldo'],['late','Con deuda vencida'],['paid','Al día'],['fit','Apto a revisar'],['inactive','Bajas']].map(([value,label])=>option(value,label,view.filter)).join('')+'</select>'+
+    '<select id="find-order" aria-label="Ordenar">'+[['name','Ordenar por nombre'],['number','Por número de socio'],['overdue','Mayor deuda vencida'],['balance','Mayor saldo']].map(([value,label])=>option(value,label,view.sort)).join('')+'</select>'+
+    action('balances','Exportar saldos CSV')+'</div>';
+  return top+'<div class="section-actions">'+action('person','Agregar integrante','','primary')+link('admin/reportes','Más reportes')+'</div>'+tools+
+    '<div id="member-list">'+memberDirectory(state,role)+'</div>';
+}
+
+/* Padrón en lista: pensado para miles de socios (filtra en memoria y muestra de a 50) */
+export const directoryView = {query:'',filter:'',sort:'name',limit:50};
+const initials = name => name.split(/\s+/).slice(0,2).map(part=>part[0] || '').join('').toUpperCase();
+export function memberDirectory(state, role = 'direccion', view = directoryView) {
+  const day = today();
+  const people = memberOverview(state).map(person => {
+    const account = current(state,person.id);
+    const items = catalog(state).filter(activity=>account.enrollments.includes(activity.id));
+    return {...person, account, items, fit:fitness(account)};
+  });
+  const shown = people.filter(person => {
+    if (view.query && !matches(view.query,person.name,person.number,person.plan,person.account.contact.email,...person.items.map(item=>item.title))) return false;
+    switch (view.filter) {
+      case 'active': return person.active;
+      case 'inactive': return !person.active;
+      case 'due': return person.balance > 0;
+      case 'late': return person.overdue > 0;
+      case 'paid': return !person.balance;
+      case 'fit': return person.active && person.fit !== 'Vigente';
+      default: return true;
+    }
+  });
+  const order = {
+    name:(a,b)=>a.name.localeCompare(b.name,'es'),
+    number:(a,b)=>a.number.localeCompare(b.number,'es',{numeric:true}),
+    overdue:(a,b)=>b.overdue-a.overdue || a.name.localeCompare(b.name,'es'),
+    balance:(a,b)=>b.balance-a.balance || a.name.localeCompare(b.name,'es')
+  }[view.sort] || ((a,b)=>a.name.localeCompare(b.name,'es'));
+  shown.sort(order);
+  const page = shown.slice(0,view.limit);
+  const canCharge = permitted(role,'counter-payment');
+  const rows = page.map(person => {
+    const {account,items} = person;
     const locked = chargesInPayment(account);
     const available = account.charges.filter(charge=>!locked.has(charge.id));
-    const items = catalog(state).filter(activity=>account.enrollments.includes(activity.id));
-    const search = escapeHtml([member.name,member.number,member.plan,...items.map(item=>item.title)].join(' '));
-    const flags = (member.active ? 'active ' : 'inactive ') + (member.overdue ? 'due late' : member.balance ? 'due' : 'paid');
-    const canPay = permitted(role,'counter-payment') && available.length > 0;
-    const payButton = '<button class="button primary" data-action="counter" data-value="'+escapeHtml(member.id)+'" type="button"'+(canPay?'':' disabled title="Sin saldo disponible o sin permiso de caja"')+'>Cobrar</button>';
-    return '<div data-search="'+search+'" data-balance="'+flags+'">'+card(escapeHtml(member.name),'<p>'+escapeHtml(member.number)+' · '+escapeHtml(member.plan)+' · '+member.discount+'% de bonificación</p>'+status(member.active?'Activo':'Baja',member.active?'green':'red')+'<strong class="amount">'+currency(total(account.charges))+'</strong><p>Saldo pendiente</p>'+(member.overdue ? status('Vencido · '+currency(member.overdue),'red') : '')+
-      '<div class="actions">'+action('person','Editar ficha',member.id)+payButton+(member.active?action('staff-add','Inscribir',member.id):'')+action('member-account','Ver cuenta',member.id)+'</div>'+
-      list(items.map(item=>row(escapeHtml(item.title),escapeHtml(item.schedule),'<div class="actions">'+
-        (activityPaymentStatus(account,item.id)==='new'?action('staff-charge','Cargar arancel',member.id+'/'+item.id):'')+
-        action('staff-remove','Dar de baja',member.id+'/'+item.id,'quiet')+'</div>')).join('')))+'</div>';
-  }).join('')+'</div>';
+    const key = escapeHtml(person.id);
+    const head = registry(state).find(item=>item.id===holder(state,person.id));
+    const flags = (person.active ? '' : status('Baja','red'))+(person.overdue ? status('Vencido '+currency(person.overdue),'red') : person.balance ? status('Saldo pendiente','amber') : status('Al día','green'))+
+      (person.active && person.fit !== 'Vigente' ? status('Apto: '+person.fit.toLowerCase(),'amber') : '');
+    const pay = '<button class="button primary small" data-action="counter" data-value="'+key+'" type="button"'+(canCharge && available.length ? '' : ' disabled title="Sin saldo disponible o sin permiso de caja"')+'>Cobrar</button>';
+    const detail = '<div class="m-detail" id="md-'+key+'" hidden><div class="m-facts">'+
+      '<div><small>Titular</small><strong>'+escapeHtml(head?.name || person.name)+'</strong></div>'+
+      '<div><small>Contacto</small><strong>'+escapeHtml(account.contact.email || 'Sin correo')+'</strong><span>'+escapeHtml(account.contact.phone || '')+'</span></div>'+
+      '<div><small>Apto médico</small><strong>'+escapeHtml(person.fit)+'</strong></div>'+
+      '<div><small>Bonificación</small><strong>'+person.discount+'%</strong></div>'+
+      '<div><small>Primer vencimiento</small><strong>'+(person.due ? formatDay(person.due) : '—')+'</strong></div>'+
+      '<div><small>Débito automático</small><strong>'+(account.debit ? 'Adherido' : 'No')+'</strong></div></div>'+
+      (items.length ? '<div class="m-activities">'+items.map(item=>'<div class="m-activity"><span><strong>'+escapeHtml(item.title)+'</strong><small>'+escapeHtml(item.schedule)+'</small></span><span class="actions">'+
+        (activityPaymentStatus(account,item.id)==='new'?action('staff-charge','Cargar arancel',person.id+'/'+item.id):'')+action('staff-remove','Dar de baja',person.id+'/'+item.id,'quiet')+'</span></div>').join('')+'</div>' : '<p class="muted">Sin actividades.</p>')+
+      '<div class="actions">'+action('person','Editar ficha',person.id)+(person.active?action('staff-add','Inscribir en actividad',person.id):'')+action('member-account','Ver cuenta',person.id)+action('member-turns','Ver turnos',person.id)+'</div></div>';
+    return '<article class="m-row'+(person.active?'':' inactive')+'"><div class="m-main">'+
+      '<button class="m-toggle" type="button" data-expand="md-'+key+'" aria-expanded="false" aria-controls="md-'+key+'" aria-label="Ver detalle de '+escapeHtml(person.name)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>'+
+      '<span class="m-avatar" aria-hidden="true">'+escapeHtml(initials(person.name))+'</span>'+
+      '<div class="m-name"><strong>'+escapeHtml(person.name)+'</strong><small>'+escapeHtml(person.number)+' · '+escapeHtml(person.plan)+(items.length ? ' · '+items.map(item=>escapeHtml(item.title)).join(', ') : '')+'</small></div>'+
+      '<div class="m-flags">'+flags+'</div>'+
+      '<div class="m-amount"><strong>'+currency(person.balance)+'</strong><small>saldo</small></div>'+
+      '<div class="m-actions">'+pay+action('member-account','Cuenta',person.id)+'</div></div>'+detail+'</article>';
+  }).join('');
+  const sum = shown.reduce((total_,person)=>total_+person.balance,0);
+  const late = shown.reduce((total_,person)=>total_+person.overdue,0);
+  return '<p class="directory-count" aria-live="polite">'+(shown.length===people.length ? people.length+' socios' : shown.length+' de '+people.length+' socios')+
+    ' · Saldo '+currency(sum)+' · Vencido '+currency(late)+(shown.length>page.length ? ' · Mostrando '+page.length : '')+'</p>'+
+    (rows ? '<div class="m-list"><div class="m-head" aria-hidden="true"><span></span><span></span><span>Socio</span><span>Estado</span><span class="m-amount">Saldo</span><span></span></div>'+rows+'</div>' : '<p class="empty">Sin coincidencias. Probá otro nombre o filtro.</p>')+
+    (shown.length>page.length ? '<div class="section-actions m-more">'+action('member-more','Mostrar '+Math.min(50,shown.length-page.length)+' más')+action('member-all','Mostrar todos ('+shown.length+')','','quiet')+'</div>' : '');
 }
 
 const localTime = timestamp => new Date(timestamp).toLocaleString('es-AR',{

@@ -124,3 +124,23 @@ test('las pantallas internas tienen un destino para volver', () => {
   assert.equal(backTarget('inicio'), '');
   assert.equal(backTarget('tesoreria', '7'), 'tesoreria/cierres');
 });
+
+test('el padrón en lista filtra en memoria y muestra de a 50 socios', async () => {
+  const { memberDirectory } = await import('../public/ui.js');
+  const state = makeDemo(day);
+  const base = registry(state);
+  const people = [...base];
+  for (let index = 0; index < 120; index++) {
+    const id = 'lista-' + index;
+    people.push({...base[0], id, number: 'DEMO-' + (3000 + index), name: 'Socio Ejemplo ' + index});
+    state.accounts[id] = structuredClone(state.accounts.ana);
+    state.accounts[id].holder = id;
+  }
+  state.registry = people;
+  const html = memberDirectory(state, 'direccion', {query: '', filter: '', sort: 'name', limit: 50});
+  assert.equal((html.match(/class="m-row/g) || []).length, 50);
+  assert.match(html, /Mostrar 50 más/);
+  const found = memberDirectory(state, 'direccion', {query: 'socio ejemplo 119', filter: '', sort: 'number', limit: 50});
+  assert.match(found, /1 de 122 socios/);
+  assert.match(memberDirectory(state, 'consulta', {query: 'Leo', filter: '', sort: 'name', limit: 50}), /disabled title="Sin saldo disponible o sin permiso de caja"/);
+});

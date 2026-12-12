@@ -16,7 +16,7 @@ import { buyTicketsFields, eventFields } from './servicios-ui.js';
 import {
   createStorage, renderPage, afterRender, extraActions, personModalExtras, onPersonSaved, onMemberEvent, onDuesIssued
 } from './platform.js';
-import { personFields, activityFields, activeNotices, backLink, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
+import { personFields, activityFields, activeNotices, backLink, directoryView, memberDirectory, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
 
 const main = document.querySelector('#contenido');
 const memberSelect = document.querySelector('#member');
@@ -452,6 +452,8 @@ const actions = {
     render();
     notify('Reporte descargado.');
   },
+  'member-more': () => { directoryView.limit += 50; refreshDirectory(); },
+  'member-all': () => { directoryView.limit = Infinity; refreshDirectory(); },
   'close-dialog': () => dialog.close(),
   install: () => installApp(),
   print: () => window.print(),
@@ -689,16 +691,30 @@ document.addEventListener('submit', async event => {
   }
 });
 
+let directoryTimer;
+function refreshDirectory() {
+  const box = document.querySelector('#member-list');
+  if (box) box.innerHTML = memberDirectory(state,role);
+}
 document.addEventListener('input',event=>{
-  if (!['find-member','find-status'].includes(event.target.id)) return;
-  const query = document.querySelector('#find-member').value;
-  const filter = document.querySelector('#find-status').value;
-  const cards = [...main.querySelectorAll('[data-search]')];
-  for (const card of cards) {
-    const flags = card.dataset.balance.split(/\s+/);
-    card.hidden = !matches(query,card.dataset.search) || (filter && !flags.includes(filter));
-  }
-  document.querySelector('#no-results').hidden = cards.some(card=>!card.hidden);
+  if (!['find-member','find-status','find-order'].includes(event.target.id)) return;
+  directoryView.query = document.querySelector('#find-member').value.trim();
+  directoryView.filter = document.querySelector('#find-status').value;
+  directoryView.sort = document.querySelector('#find-order').value;
+  directoryView.limit = 50;
+  clearTimeout(directoryTimer);
+  directoryTimer = setTimeout(refreshDirectory, event.target.id === 'find-member' ? 140 : 0);
+});
+
+document.addEventListener('click', event => {
+  const toggle = event.target.closest('[data-expand]');
+  if (!toggle) return;
+  const panel = document.getElementById(toggle.dataset.expand);
+  if (!panel) return;
+  const open = panel.hidden;
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded',String(open));
+  toggle.closest('.m-row')?.classList.toggle('open',open);
 });
 
 document.addEventListener('change', async event => {
