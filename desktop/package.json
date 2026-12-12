@@ -1,0 +1,39 @@
+{
+  "name": "club-ciudad-gestion",
+  "productName": "Club Ciudad Gestión",
+  "description": "Gestión de socios, caja y tesorería · Demo",
+  "author": "Juan Ignacio Machado",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "preparePortal": "node prepare.cjs",
+    "start": "npm run preparePortal && electron .",
+    "dist": "npm run preparePortal && electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ar.clubciudad.demo.gestion",
+    "files": [
+      "main.cjs",
+      "portal/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "portal/assets/icon-512.png",
+      "artifactName": "Club-Ciudad-Gestion-${version}-Windows-x64.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Club Ciudad Gestión",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

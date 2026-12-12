@@ -1,0 +1,91 @@
+const { app, BrowserWindow, Menu, dialog, shell, protocol, session } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+
+const verify = process.argv.includes('--verify-install');
+const home = 'ciudad://gestion/';
+const root = path.join(__dirname,'portal');
+const report = path.join(os.tmpdir(),'ccba-desktop-verification.json');
+if (verify) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'ccba-verify-')));
+protocol.registerSchemesAsPrivileged([{scheme:'ciudad',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}]);
+const types = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'};
+function serve(request) {
+  const url = new URL(request.url);
+  const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const type = types[path.extname(file)];
+  if (url.host !== 'gestion' || !type || !/^(assets\/)?[a-zA-Z0-9_.-]+$/.test(file)) return new Response(null,{status:404});
+  try {
+    return new Response(fs.readFileSync(path.join(root,file)),{headers:{
+      'Content-Type':type,
+      'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; connect-src 'self'"
+    }});
+  } catch { return new Response(null,{status:404}); }
+}
+
+async function exportCopy(win) {
+  const contents = await win.webContents.executeJavaScript("localStorage.getItem('ccba-portal-demo-v1')");
+  if (!contents) return dialog.showMessageBox(win,{message:'Aún no hay cambios locales para exportar.'});
+  const target = await dialog.showSaveDialog(win,{defaultPath:'Club-Ciudad-'+new Date().toISOString().slice(0,10)+'.json',filters:[{name:'Datos de la demo',extensions:['json']}]});
+  if (target.canceled) return;
+  try {
+    await fs.promises.writeFile(target.filePath,JSON.stringify(JSON.parse(contents),null,2));
+    await dialog.showMessageBox(win,{message:'Datos exportados.'});
+  } catch (error) { dialog.showErrorBox('Error de exportación',error.message); }
+}
+
+function desktopMenu(win) {
+  const go = (label,route,accelerator) => ({label,accelerator,click:()=>win.loadURL(home+'#'+route)});
+  return Menu.buildFromTemplate([
+    {label:'Gestión',submenu:[
+      go('Resumen','admin/panel','Ctrl+1'),go('Socios','admin','Ctrl+2'),go('Actividades','admin/actividades','Ctrl+3'),
+      go('Turno de caja','admin/turno','Ctrl+4'),go('Cobrar','admin/caja','Ctrl+5'),go('Tesorería','tesoreria','Ctrl+6'),
+      go('Auditoría','admin/auditoria','Ctrl+7'),go('Comisión Directiva','comision','Ctrl+8'),
+      {type:'separator'},{label:'Exportar datos locales…',click:()=>exportCopy(win)},
+      {label:'Imprimir…',accelerator:'Ctrl+P',click:()=>win.webContents.print()},
+      {label:'Salir',role:'quit'}
+    ]},
+    {label:'Edición',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
+    {label:'Vista',submenu:[go('Portal del socio','inicio','Ctrl+9'),{role:'reload'},{role:'zoomIn'},{role:'zoomOut'},{role:'resetZoom'},{role:'togglefullscreen'}]}
+  ]);
+}
+
+async function verifyViews(win) {
+  const results = [];
+  for (const route of ['admin/panel','admin','admin/actividades','admin/turno','admin/caja','tesoreria','admin/auditoria','comision','inicio']) {
+    await win.loadURL(home+'#'+route);
+    const view = await win.webContents.executeJavaScript("new Promise(resolve=>setTimeout(()=>resolve({title:document.querySelector('main h1')?.textContent,menu:document.querySelectorAll('#management a').length,holder:document.querySelector('.owner strong')?.textContent}),180))");
+    results.push({route,...view});
+  }
+  fs.writeFileSync(report,JSON.stringify(results));
+  app.exit(results.every(item=>item.title && item.menu===10 && item.holder==='Ana Torres')?0:1);
+}
+
+let main;
+if (!verify && !app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance',()=>{ if(main){main.restore();main.focus();} });
+  app.on('window-all-closed',()=>app.quit());
+  app.whenReady().then(async()=>{
+    protocol.handle('ciudad',serve);
+    session.defaultSession.setPermissionRequestHandler((contents,permission,callback)=>callback(false));
+    main = new BrowserWindow({width:1390,height:910,minWidth:960,minHeight:640,show:false,
+      icon:path.join(root,'assets','icon-192.png'),backgroundColor:'#eff4f9',
+      webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    main.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(home))event.preventDefault();});
+    main.webContents.setWindowOpenHandler(({url})=>{
+      const parsed = new URL(url);
+      if (parsed.protocol==='https:' && ['clubciudad.miclub.info','clubciudad.org.ar'].includes(parsed.hostname)) shell.openExternal(url);
+      return {action:'deny'};
+    });
+    Menu.setApplicationMenu(desktopMenu(main));
+    if (verify) return verifyViews(main);
+    await main.loadURL(home+'#admin/panel');
+    main.maximize();
+    main.show();
+  }).catch(error=>{
+    if (verify) fs.writeFileSync(report,JSON.stringify({error:error.message}));
+    else dialog.showErrorBox('Club Ciudad Gestión',error.message);
+    app.exit(1);
+  });
+}

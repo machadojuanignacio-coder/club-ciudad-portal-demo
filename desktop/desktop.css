@@ -1,0 +1,7 @@
+#desktop, #install, [data-action="install"], .bottom {display:none}
+.rail {position:sticky;top:82px;max-height:calc(100vh - 82px);overflow:auto;align-self:start;padding:14px;min-height:calc(100vh - 82px)}
+.rail nav a {padding:9px 13px;font-size:15px}
+.rail nav a[aria-current] {box-shadow:inset 3px 0 #84d5ff}
+.layout {max-width:1700px}
+@media screen { .rail {display:block} }
+@media print { .rail {display:none} }
