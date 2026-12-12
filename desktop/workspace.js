@@ -1,0 +1,172 @@
+import { activityPaymentStatus, memberOverview, current, currency, total, today, catalog, normalized, chargesInPayment, paymentOrders, permitted } from './domain.js';
+import { escapeHtml as esc } from './ui.js';
+import { openLedger } from './treasury.js';
+
+const preferences = {term:'',status:'',order:'name',offset:0,tab:'Cuenta'};
+const limit = 25;
+document.addEventListener('change',event=>{
+  if (event.target.id==='member') Object.assign(preferences,{offset:0,term:'',status:'',tab:'Cuenta'});
+},true);
+const date = value => value ? value.split('-').reverse().join('/') : '—';
+const amount = value => currency(value);
+const link = (path,label) => '<a href="#'+path+'">'+label+'</a>';
+const tag = (label,style) => '<span class="flag '+style+'">'+label+'</span>';
+const stateLabel = person => person.overdue ? tag('Vencido','late') : person.balance ? tag('Pendiente','due') : tag('Al día','ok');
+const groups = ['Cuenta','Pagos','Actividades','Datos'];
+function action(key,id,label,role,primary=false) {
+  const disabled = ['person','staff-add','staff-charge','staff-remove'].includes(key) && !permitted(role,key);
+  return '<button type="button" class="button '+(primary?'primary':'secondary')+'" data-action="'+key+'" data-value="'+esc(id)+'" '+
+    (disabled?'disabled title="Sin permiso para este perfil"':'')+'>'+label+'</button>';
+}
+function line(title,detail,end='') {
+  return '<div class="record"><div><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></div>'+end+'</div>';
+}
+function detail(person,state,role) {
+  const account = current(state,person.id);
+  const pending = chargesInPayment(account);
+  const tab = preferences.tab;
+  let body;
+  if (tab==='Cuenta') {
+    body = account.charges.map(item=>line(item.label,'Vence '+date(item.due),
+      '<div>'+(pending.has(item.id)?tag('En proceso','due'):item.due<today()?tag('Vencido','late'):'')+' <b>'+amount(item.amount)+'</b></div>')).join('');
+    if (!body) body = '<p>Cuenta al día. Sin cargos pendientes.</p>';
+  } else if (tab==='Pagos') {
+    body = paymentOrders(account).filter(item=>item.status!=='approved').map(item=>
+      line(item.id,date(item.date)+' · '+({pending:'En proceso',cancelled:'Cancelado',rejected:'Rechazado'}[item.status]||item.status),amount(total(item.items)))).join('')+
+      account.receipts.map(item=>line(item.id,date(item.date)+' · '+(item.counter?.method || 'Pago registrado'),
+        action('open-receipt',person.id+'/'+item.id,'Ver '+amount(total(item.items)),role))).join('');
+  } else if (tab==='Actividades') {
+    body = catalog(state).filter(item=>account.enrollments.includes(item.id)).map(item=>{
+      const key = person.id+'/'+item.id;
+      return line(item.title,item.schedule+' · '+amount(item.fee),
+        '<div class="actions">'+(activityPaymentStatus(account,item.id)==='new'?action('staff-charge',key,'Cargar arancel',role):'')+action('staff-remove',key,'Dar de baja',role)+'</div>');
+    }).join('')+account.reservations.map(item=>line(item.facility,date(item.date)+' · '+item.time,esc(item.guest))).join('');
+  } else {
+    body = line('Contacto',account.contact.email || 'Sin correo',esc(account.contact.phone))+
+      line('Categoría',person.plan,'Bonificación '+person.discount+'%')+
+      line('Débito automático',account.debit?'Adherido':'Sin adhesión')+line('Estado del padrón',person.active?'Activo':'Baja');
+  }
+  return '<div class="file-top"><div><small>'+esc(person.number)+' · '+esc(person.plan)+'</small><h2>'+esc(person.name)+'</h2></div>'+
+    '<div class="actions">'+action('person',person.id,'Editar ficha',role)+(person.active?action('staff-add',person.id,'Inscribir',role):'')+
+    (person.balance>0?action('counter',person.id,'Cobrar',role,true):'')+'</div></div>'+
+    '<div class="file-totals"><span>Saldo <b>'+amount(person.balance)+'</b></span><span>Vencido <b>'+amount(person.overdue)+'</b></span><span>Primer vencimiento <b>'+date(person.due)+'</b></span></div>'+
+    '<div class="file-tabs">'+groups.map(label=>'<button type="button" data-file-tab="'+label+'" aria-pressed="'+(tab===label)+'">'+label+'</button>').join('')+'</div>'+
+    '<div class="record-list">'+(body||'<p>Sin movimientos registrados.</p>')+'</div>';
+}
+
+let directory;
+export function desktopPage(page,id,state,role,defaultPage) {
+  directory = null;
+  if (page!=='admin' || (id && id!=='panel')) return defaultPage();
+  const people = memberOverview(state);
+  const names = new Map(catalog(state).map(item=>[item.id,item.title]));
+  const rows = people.map(person=>({...person,search:normalized([person.name,person.number,person.plan,
+    ...current(state,person.id).enrollments.map(key=>names.get(key))].join(' '))}));
+  const sum = field=>people.reduce((n,person)=>n+person[field],0);
+  const metric = (label,value,path)=>'<a href="#'+path+'"><small>'+label+'</small><strong>'+value+'</strong></a>';
+  const metrics = metric('Socios activos',people.filter(item=>item.active).length,'admin')+
+    metric('Saldo pendiente',amount(sum('balance')),'admin')+metric('Deuda vencida',amount(sum('overdue')),'admin')+
+    metric('Por conciliar',openLedger(state).filter(entry=>entry.difference!==0).length,'tesoreria');
+  directory = {rows,state,role,selected:state.memberId};
+  return '<div class="office-heading"><div><h1>'+ (id?'Resumen de gestión':'Padrón de socios')+'</h1><p>'+
+    date(today())+' · '+link('admin/turno',state.shift?'Caja abierta · '+esc(state.shift.operator):'Caja cerrada · Abrir turno')+'</p></div>'+
+    '<div class="actions">'+(permitted(role,'balances')?action('balances','','Exportar saldos',role):'')+
+    action('person','','Nuevo integrante',role,true)+'</div></div>'+
+    (id?'<div class="metrics">'+metrics+'</div>':'')+
+    '<section class="directory"><div class="directory-tools"><input type="search" id="quick-search" aria-label="Buscar socio" placeholder="Nombre, número, categoría o actividad · Ctrl + K" value="'+esc(preferences.term)+'">'+
+    '<select id="filter-status" aria-label="Filtrar socios"><option value="">Todos los socios</option><option value="active">Activos</option><option value="due">Con saldo</option><option value="late">Con deuda vencida</option><option value="paid">Al día</option><option value="inactive">Bajas</option></select>'+
+    '<select id="sort-members" aria-label="Ordenar socios"><option value="name">Nombre A–Z</option><option value="balance">Mayor saldo</option><option value="overdue">Mayor deuda vencida</option><option value="due">Primer vencimiento</option></select></div>'+
+    '<div class="table-wrap"><table><thead><tr><th>Socio</th><th>Categoría</th><th>Situación</th><th>Vencimiento</th><th>Saldo</th><th>Vencido</th></tr></thead><tbody id="member-rows"></tbody></table></div>'+
+    '<div id="page-count"></div></section><section class="member-file" id="member-file" aria-live="polite"></section>';
+}
+
+export function mountDirectory() {
+  if (!directory) return;
+  const {rows,state,role} = directory;
+  const query = document.querySelector('#quick-search');
+  const status = document.querySelector('#filter-status');
+  const sort = document.querySelector('#sort-members');
+  const table = document.querySelector('#member-rows');
+  const file = document.querySelector('#member-file');
+  const pager = document.querySelector('#page-count');
+  status.value = preferences.status;
+  sort.value = preferences.order;
+  let visible;
+  function select(person) {
+    directory.selected = person?.id;
+    if (person) {
+      state.memberId = person.id;
+      const picker = document.querySelector('#member');
+      picker.value = person.id;
+      picker.title = person.name;
+      picker.closest('label').querySelector('span').textContent = 'Socio seleccionado';
+      const bell = document.querySelector('#bell');
+      bell.href = '#avisos';
+      bell.querySelector('.count')?.remove();
+      bell.setAttribute('aria-label','Notificaciones del socio');
+    }
+    for (const row of table.rows) row.classList.toggle('picked',row.dataset.person===person?.id);
+    file.hidden = !person;
+    file.innerHTML = person ? detail(person,state,role) : '';
+  }
+  function draw(locate=false) {
+    const terms = normalized(query.value).split(/\s+/);
+    visible = rows.filter(item=>terms.every(term=>item.search.includes(term)) &&
+      (!status.value || {active:item.active,due:item.balance>0,late:item.overdue>0,paid:item.balance===0,inactive:!item.active}[status.value]));
+    visible.sort((a,b)=>{
+      if (sort.value==='name') return a.name.localeCompare(b.name,'es');
+      if (sort.value==='due') return (a.due||'z').localeCompare(b.due||'z');
+      return b[sort.value]-a[sort.value];
+    });
+    if (preferences.offset>=visible.length) preferences.offset=0;
+    if (locate) {
+      const index = visible.findIndex(item=>item.id===directory.selected);
+      if (index>=0) preferences.offset = Math.floor(index/limit)*limit;
+    }
+    const batch = visible.slice(preferences.offset,preferences.offset+limit);
+    table.innerHTML = batch.map(person=>'<tr data-person="'+person.id+'"><td><button type="button">'+esc(person.name)+'</button><small>'+esc(person.number)+'</small></td>'+
+      '<td>'+esc(person.plan)+(person.active?'':' · Baja')+'</td><td>'+stateLabel(person)+'</td><td>'+date(person.due)+'</td><td>'+amount(person.balance)+'</td><td>'+amount(person.overdue)+'</td></tr>').join('');
+    pager.innerHTML = visible.length ? (preferences.offset+1)+'–'+(preferences.offset+batch.length)+' de '+visible.length+
+      (visible.length>limit?'<button data-step="-1" '+(!preferences.offset?'disabled':'')+'>Anterior</button><button data-step="1" '+(preferences.offset+limit>=visible.length?'disabled':'')+'>Siguiente</button>':'') : 'Sin resultados. Cambiá la búsqueda o el filtro.';
+    select(batch.find(item=>item.id===directory.selected)||batch[0]);
+  }
+  function refresh() {
+    Object.assign(preferences,{offset:0,term:query.value,status:status.value,order:sort.value});
+    draw();
+  }
+  document.querySelectorAll('.metrics a[href="#admin"]').forEach((anchor,index)=>{
+    anchor.onclick = ()=>{
+      Object.assign(preferences,{term:'',status:['active','due','late'][index],offset:0,tab:'Cuenta'});
+    };
+  });
+  query.onkeydown = event=>{
+    if (event.key==='Enter') table.querySelector('button')?.click();
+    if (event.key==='ArrowDown') {event.preventDefault();table.querySelector('button')?.focus();}
+  };
+  table.onkeydown = event=>{
+    if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const row = event.target.closest('tr');
+    (event.key==='ArrowDown'?row.nextElementSibling:row.previousElementSibling)?.querySelector('button').focus();
+  };
+  query.oninput = status.onchange = sort.onchange = refresh;
+  table.onclick = event=>{
+    const row = event.target.closest('tr');
+    if (row) {
+      preferences.tab='Cuenta';
+      select(visible.find(item=>item.id===row.dataset.person));
+      file.scrollIntoView({block:'nearest'});
+    }
+  };
+  file.onclick = event=>{
+    if (!event.target.dataset.fileTab) return;
+    preferences.tab=event.target.dataset.fileTab;
+    select(visible.find(item=>item.id===directory.selected));
+  };
+  pager.onclick = event=>{
+    if (!event.target.dataset.step) return;
+    preferences.offset+=limit*Number(event.target.dataset.step);
+    draw();
+  };
+  draw(true);
+}

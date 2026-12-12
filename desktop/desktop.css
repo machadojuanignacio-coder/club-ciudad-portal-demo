@@ -1,7 +1,87 @@
-#desktop, #install, [data-action="install"], .bottom {display:none}
-.rail {position:sticky;top:82px;max-height:calc(100vh - 82px);overflow:auto;align-self:start;padding:14px;min-height:calc(100vh - 82px)}
-.rail nav a {padding:9px 13px;font-size:15px}
-.rail nav a[aria-current] {box-shadow:inset 3px 0 #84d5ff}
-.layout {max-width:1700px}
-@media screen { .rail {display:block} }
-@media print { .rail {display:none} }
+/* Estación de trabajo de Administración */
+:root {
+  --ink:#192e43; --sub:#516679; --brand:#125e92; --brand-dark:#133d60;
+  --line:#d8e1ea; --canvas:#f2f5f8; --rad:10px; --shadow:0 2px 4px #18334c05;
+}
+body {font:14px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.masthead {height:68px;min-height:68px;background:#fff;padding:8px 24px;color:var(--ink);backdrop-filter:none}
+.brand img {height:47px;width:36px;padding:0}
+.brand strong {font-size:17px}
+.brand small,.owner small,.member span {color:var(--sub)}
+.owner strong,.member select {font-size:14px}
+.owner,.member {max-width:215px}
+.bell {background:#e7f1fa;color:#10486c;border-radius:7px}
+#desktop,#install,[data-action="install"],.bottom,.demo-nav,.portal-note,footer {display:none}
+.layout {max-width:none;grid-template-columns:202px minmax(0,1fr);min-height:calc(100vh - 68px)}
+.rail {position:sticky;top:68px;height:calc(100vh - 68px);overflow:auto;scrollbar-width:thin;scrollbar-color:#46637d #10283f;align-self:start;padding:18px 12px;background:#10283f}
+.rail nav {gap:3px}
+.rail nav a {padding:10px 12px;font-size:14px;font-weight:500;border-radius:6px;color:#d5e4ef}
+.rail nav a[aria-current] {box-shadow:inset 3px 0 #73c7ee;background:#1e486a}
+.rail nav a:nth-of-type(3),.rail nav a:nth-of-type(6),.rail nav a:nth-of-type(9) {margin-bottom:14px}
+.rail .group-label {padding:6px 12px;color:#9db8ce;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.rail .environment {margin:24px 12px 0;border-top:1px solid #385066;padding-top:15px;font-size:12px;color:#bdd4e5}
+main {padding:19px clamp(16px,2vw,35px) 28px;max-width:1720px;margin:auto}
+h1,.page-heading h1 {font-size:26px;letter-spacing:-.035em}
+h2,.panel h2 {font-size:18px;letter-spacing:-.025em}
+.staff-role {float:right;margin:0 0 10px 10px;font-size:12px}
+.staff-role select,.directory-tools input,.directory-tools select {background:#fff;border:1px solid #cbd8e3;border-radius:6px;min-height:36px;padding:6px 10px;font-size:14px}
+.staff-role select {min-height:32px}
+.office-heading,.file-top,.directory-tools,.metrics,.file-totals,.file-tabs,.record {display:flex;align-items:center;gap:12px}
+.office-heading,.file-top,.record {justify-content:space-between;flex-wrap:wrap}
+.office-heading {margin:0 0 15px}
+.office-heading p {color:var(--sub);margin-top:5px}
+.office-heading a {color:var(--brand);font-weight:600}
+.office-heading .actions {clear:both}
+.page-heading {margin-bottom:14px}
+.staff-role+.page-heading {display:block}
+.staff-role+.office-heading {display:flex;gap:10px;padding-right:6px}
+.button {font-size:13px;border-radius:6px;min-height:34px;padding:7px 12px;font-weight:600}
+.panel {padding:16px}
+.metrics {clear:both;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.metrics a,.directory,.member-file {background:white;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.metrics a {padding:12px 16px;border-left:3px solid #3686af}
+.metrics a:nth-child(3) {border-left-color:#b77544}
+.metrics a:hover {background:#f9fcff}
+.metrics strong {display:block;font-size:23px;letter-spacing:-.035em}
+.metrics small,.file-top small,.record small,td small {color:var(--sub);display:block;font-size:12px}
+.directory {clear:both;overflow:hidden}
+.directory-tools {padding:12px;gap:8px;flex-wrap:wrap}
+.directory-tools input {flex:1;min-width:210px}
+.table-wrap {max-height:37vh;overflow:auto}
+.directory table {border-collapse:separate;border-spacing:0;width:100%;text-align:left;white-space:nowrap}
+.directory th,.directory td {padding:9px 14px;border-bottom:1px solid #e4ebf1}
+.directory th {position:sticky;top:0;background:#f2f6fa;color:#435a70;font-size:12px;font-weight:600}
+.directory :is(th,td):nth-last-child(-n+2) {text-align:right}
+.directory td button {display:block;padding:0;background:none;border:0;text-align:left;color:#114f7d;font-size:14px;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+.directory tbody tr {cursor:pointer}
+.directory tbody tr:hover {background:#f5faff}
+.directory tr.picked {background:#eaf4fc}
+.directory tr.picked td:first-child {box-shadow:inset 3px 0 var(--brand)}
+.flag {display:inline-block;padding:3px 8px;font-size:12px;font-weight:600;border-radius:5px}
+.flag.ok {background:#def4ec;color:#12654d}
+.flag.due {background:#fff1da;color:#89520d}
+.flag.late {background:#ffebe7;color:#9f3826}
+#page-count {padding:8px 14px;font-size:12px;color:var(--sub)}
+#page-count button {margin-left:10px;background:white;border:1px solid var(--line);border-radius:4px}
+.member-file {margin-top:16px;padding:16px 18px;scroll-margin-top:84px}
+.file-top h2 {font-size:21px;overflow-wrap:anywhere}
+.file-totals {gap:25px;margin:12px 0;color:var(--sub);flex-wrap:wrap}
+.file-totals b {color:var(--ink);margin-left:5px}
+.file-tabs {border-bottom:1px solid var(--line);gap:18px}
+.file-tabs button {background:none;border:0;border-bottom:2px solid transparent;color:var(--sub);padding:9px 2px;font-weight:600}
+.file-tabs button[aria-pressed=true] {color:var(--brand);border-color:var(--brand)}
+.record {padding:10px 0;overflow-wrap:anywhere}
+.record+.record {border-top:1px solid #e4ebf1}
+.record-list>p {margin:14px 0 0;color:var(--sub)}
+@media(max-width:1150px){
+  .layout {grid-template-columns:170px minmax(0,1fr)}
+  .directory td,.directory th {padding:8px}
+  .directory-tools input {flex-basis:100%}
+  .metrics a {padding:10px}
+  .metrics strong {font-size:20px}
+}
+@media print {
+  .rail,.staff-role,.directory-tools,.metrics,.directory:has(+.member-file:not([hidden])),.file-tabs,.office-heading {display:none}
+  .layout {display:block}
+  .table-wrap {max-height:none}
+}

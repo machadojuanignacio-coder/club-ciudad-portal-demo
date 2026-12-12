@@ -3,7 +3,7 @@
   "productName": "Club Ciudad Gestión",
   "description": "Gestión de socios, caja y tesorería · Demo",
   "author": "Juan Ignacio Machado",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {

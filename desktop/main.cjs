@@ -54,11 +54,31 @@ async function verifyViews(win) {
   const results = [];
   for (const route of ['admin/panel','admin','admin/actividades','admin/turno','admin/caja','tesoreria','admin/auditoria','comision','inicio']) {
     await win.loadURL(home+'#'+route);
+    if (route === 'admin/panel') {
+      const success = await win.webContents.executeJavaScript(`(async()=>{
+        const input=document.querySelector('#quick-search');
+        if (!input) return false;
+        input.value='Leo';
+        input.dispatchEvent(new Event('input'));
+        const results=document.querySelectorAll('#member-rows tr');
+        if (results.length!==1 || document.querySelector('#member').value!=='leo') return false;
+        document.querySelector('[data-file-tab="Datos"]').click();
+        if (!document.querySelector('#member-file').textContent.includes('familia@example.test')) return false;
+        for (const label of ['Pagos','Actividades','Cuenta']) {
+          document.querySelector('[data-file-tab="'+label+'"]').click();
+          if (document.querySelector('.file-tabs [aria-pressed=true]').textContent!==label) return false;
+        }
+        input.value='';
+        input.dispatchEvent(new Event('input'));
+        return document.querySelectorAll('#member-rows tr').length===2 && document.documentElement.scrollWidth<=innerWidth;
+      })()`);
+      if (!success) throw Error('Falló el control del padrón en Windows');
+    }
     const view = await win.webContents.executeJavaScript("new Promise(resolve=>setTimeout(()=>resolve({title:document.querySelector('main h1')?.textContent,menu:document.querySelectorAll('#management a').length,holder:document.querySelector('.owner strong')?.textContent}),180))");
     results.push({route,...view});
   }
   fs.writeFileSync(report,JSON.stringify(results));
-  app.exit(results.every(item=>item.title && item.menu===10 && item.holder==='Ana Torres')?0:1);
+  app.exit(results.every(item=>item.title && item.menu===15 && item.holder==='Ana Torres')?0:1);
 }
 
 let main;

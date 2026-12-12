@@ -1,21 +1,31 @@
 const sections = [
-  ['admin/panel','Resumen'],['admin','Socios'],['admin/actividades','Actividades'],
-  ['admin/turno','Turno de caja'],['admin/caja','Cobrar'],['admin/recibos','Cobros'],
-  ['tesoreria','Tesorería'],['admin/auditoria','Auditoría'],['comision','Comisión'],
-  ['inicio','Vista del socio']
+  ['Gestión',['admin/panel','Resumen'],['admin','Socios'],['admin/actividades','Actividades']],
+  ['Finanzas',['admin/turno','Turno de caja'],['admin/caja','Cobrar'],['admin/recibos','Cobros']],
+  ['Control',['tesoreria','Tesorería'],['admin/auditoria','Auditoría'],['comision','Comisión']],
+  ['Portal',['inicio','Vista del socio'],['familia','Mi familia'],['turnos','Turnos'],['noticias','Noticias'],['perfil','Mi perfil'],['cuenta','Mi cuenta']]
 ];
-const rail = document.querySelector('.rail');
 const menu = document.createElement('nav');
 menu.id = 'management';
 menu.setAttribute('aria-label','Gestión del club');
-rail.prepend(menu);
+document.querySelector('.rail').prepend(menu);
 function drawMenu() {
   const current = location.hash.slice(1).replace(/\/$/,'');
-  menu.innerHTML = sections.map(([route,label]) =>
-    '<a href="#'+route+'" '+(current===route?'aria-current="page"':'')+'>'+label+'</a>').join('');
+  menu.innerHTML = sections.map(([group,...links]) =>
+    '<span class="group-label">'+group+'</span>'+links.map(([route,label]) =>
+      '<a href="#'+route+'" '+(current===route?'aria-current="page"':'')+'>'+label+'</a>').join('')
+  ).join('')+'<span class="environment">Demo local · 0.2.0<br>Datos en esta PC</span>';
 }
 window.addEventListener('hashchange',drawMenu);
 drawMenu();
-document.querySelector('.brand small').textContent = 'Gestión de socios · Windows';
-document.querySelector('.portal-note p').textContent = 'Datos de ejemplo guardados en esta PC.';
-document.querySelector('#footer p').textContent = 'Gestión local · Demo sin sincronización';
+document.querySelector('.brand small').textContent = 'Gestión de socios';
+document.querySelector('.brand').href = '#admin/panel';
+document.addEventListener('keydown',event=>{
+  if (!event.ctrlKey || event.key.toLowerCase()!=='k' || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  const focusSearch = ()=>document.querySelector('#quick-search')?.select();
+  if (document.querySelector('#quick-search')) focusSearch();
+  else {
+    window.addEventListener('hashchange',focusSearch,{once:true});
+    location.hash = '#admin';
+  }
+});
