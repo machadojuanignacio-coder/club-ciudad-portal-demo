@@ -2,15 +2,21 @@ import { setupViews } from './views.js';
 import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceipt } from './treasury.js';
 import { news, notices } from './data.js';
 import {
-  STORAGE_KEY, auditChange, configureStaff, employees, permitted, registry, savePerson, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
+  STORAGE_KEY, auditChange, joinWaitlist, leaveWaitlist, configureStaff, employees, permitted, registry, savePerson, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
   finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, catalog, enrollMember, registerCounterPayment, roster, saveActivity, today, total
 } from './domain.js';
 import { holder } from './records.js';
 import { checkAccess, recordAccess, reminderDraft, seedSampleRoster, sendBulletin, audience } from './club.js';
 import {
+  accessCsv, admitPass, applicationsCsv, approveApplication, attendanceCsv, buyTickets, cancelGuest, checkPass, debtorsCsv, eventCatalog,
+  followUpRequest, inviteGuest, openRequest, rejectApplication, replyRequest, rosterCsv, saveAttendance, saveEvent, seedServiceSamples,
+  submitApplication, ticketsCsv
+} from './servicios.js';
+import { buyTicketsFields, eventFields } from './servicios-ui.js';
+import {
   createStorage, renderPage, afterRender, extraActions, personModalExtras, onPersonSaved, onMemberEvent, onDuesIssued
 } from './platform.js';
-import { personFields, activityFields, activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
+import { personFields, activityFields, activeNotices, backLink, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
 
 const main = document.querySelector('#contenido');
 const memberSelect = document.querySelector('#member');
@@ -30,7 +36,9 @@ let role = 'direccion';
 try { role = sessionStorage.getItem('profile') || 'direccion'; } catch {}
 let operation = '';
 const staffActions = new Set(['team','gate','plan','record','person','staff-add','staff-remove','staff-charge','edit-activity','start-shift','end-shift',
-  'counter-payment','issue-dues','review','close-batch','balances','ledger-csv','notice','seed-roster']);
+  'counter-payment','issue-dues','review','close-batch','balances','ledger-csv','notice','seed-roster','applications','requests','attendance','events','reports']);
+const actionRights = {'application-approve':'applications','application-reject':'applications','request-reply':'requests','edit-event':'events','seed-services':'seed-roster'};
+const rightFor = key => actionRights[key] || key;
 const memberLabel = memberSelect.closest('label');
 memberLabel.querySelector('span').textContent = 'Ver cuenta de';
 const owner = document.createElement('div');
@@ -70,7 +78,7 @@ function render(focus = false) {
   const tabs = [['inicio','Socio'],['familia','Mi familia'],['admin','Administración'],['tesoreria','Tesorería'],['comision','Comisión']];
   main.innerHTML = '<nav class="demo-nav" aria-label="Vistas de la demo">'+tabs.map(([key,title]) =>
     '<a href="#'+key+'" '+(section === key ? 'aria-current="page"' : '')+'>'+title+'</a>').join('')+'</nav>'+
-    renderPage(page,id,state,role,()=>pageHtml(page,id,state,facility,role));
+    backLink(page,id)+renderPage(page,id,state,role,()=>pageHtml(page,id,state,facility,role));
   afterRender(memberId => {
     if (memberId && registry(state).some(item => item.id === memberId) && state.memberId !== memberId) {
       update(draft => { draft.memberId = memberId; }).catch(() => {});
@@ -80,7 +88,7 @@ function render(focus = false) {
     const roles = Object.entries(employees).map(([key,label])=>'<option value="'+escapeHtml(key)+'" '+(key===role?'selected':'')+'>'+escapeHtml(label)+'</option>').join('');
     main.querySelector('.demo-nav').insertAdjacentHTML('afterend','<label class="staff-role">Perfil de prueba<select id="staff-role">'+roles+'</select></label>');
     for (const button of main.querySelectorAll('[data-action],#counter-form button')) {
-      const key = button.dataset.action || 'counter-payment';
+      const key = rightFor(button.dataset.action || 'counter-payment');
       if (staffActions.has(key) && !permitted(role,key)) {
         button.disabled = true;
         button.title = 'Acción no habilitada para este perfil';
@@ -360,8 +368,90 @@ const actions = {
   'seed-roster': () => modal('Cargar padrón de ejemplo','<p>Se suman 36 socios ficticios en 18 familias, con seis meses de pagos, deudas de distinta antigüedad, aptos médicos e inscripciones.</p><p>Los pagos históricos quedan conciliados en un cierre aparte. Los datos de Ana y Leo no cambian.</p>',
     draft => {
       const count = seedSampleRoster(draft);
-      return {message:'Padrón de ejemplo cargado: '+count+' socios.',auditDetail:count+' socios ficticios',route:'admin'};
+      const extra = draft.sampleServices ? null : seedServiceSamples(draft);
+      return {message:'Padrón de ejemplo cargado: '+count+' socios'+(extra ? ', con asistencia, eventos, solicitudes y consultas' : '')+'.',auditDetail:count+' socios ficticios',route:'admin'};
     },'Cargar padrón'),
+  'seed-services': () => modal('Cargar ejemplos de servicios','<p>Se suman asistencia de las últimas cuatro semanas, una actividad completa con lista de espera, solicitudes de alta, consultas de socios y entradas vendidas para los próximos eventos.</p>',
+    draft => {
+      const result = seedServiceSamples(draft);
+      return {message:'Ejemplos cargados: '+result.applications+' solicitudes y '+result.requests+' consultas.',auditDetail:'Ejemplos de servicios',route:'admin/solicitudes'};
+    },'Cargar ejemplos'),
+  'buy-tickets': id => {
+    const event = eventCatalog(state).find(item => item.id === id);
+    if (!event) return notify('El evento ya no está disponible.');
+    modal(event.price ? 'Comprar entradas · '+event.title : 'Reservar lugar · '+event.title,buyTicketsFields(event),(draft,memberId,values)=>{
+      const result = buyTickets(draft,memberId,id,Object.fromEntries(values));
+      const count = result.tickets.length;
+      return {message:count+(count===1?' entrada emitida':' entradas emitidas')+(result.amount?' · '+currency(result.amount)+' sumados a la cuenta':'')+'.',route:'eventos'};
+    },'Confirmar');
+  },
+  'guest-cancel': value => {
+    const [hostId,id] = value.split('/');
+    modal('Cancelar pase de invitado','<p>El código QR deja de servir y el pase vuelve a estar disponible en el mes.</p>',
+      draft => { cancelGuest(draft,hostId,id); return 'Pase cancelado.'; },'Cancelar pase');
+  },
+  'waitlist-join': id => {
+    const item = catalog(state).find(activity => activity.id === id);
+    modal('Lista de espera · '+item.title,'<p>Cuando se libere un lugar te avisamos en Notificaciones y tenés 48 horas para confirmarlo.</p>',
+      (draft,memberId) => 'Quedaste en el puesto '+joinWaitlist(draft,memberId,id)+' de la lista de espera.','Anotarme');
+  },
+  'waitlist-leave': id => modal('Salir de la lista de espera','<p>Si tenías una vacante ofrecida, pasa a la siguiente persona.</p>',
+    (draft,memberId) => { leaveWaitlist(draft,memberId,id); return 'Saliste de la lista de espera.'; },'Salir'),
+  'waitlist-accept': id => {
+    const item = catalog(state).find(activity => activity.id === id);
+    modal('Confirmar vacante · '+item.title,'<p>'+escapeHtml(item.schedule)+'</p><p>Se suma el arancel del mes ('+currency(item.fee)+') a tu cuenta.</p>',
+      (draft,memberId) => { enrollMember(draft,memberId,id,false,true); return 'Vacante confirmada. ¡Te esperamos!'; },'Confirmar inscripción');
+  },
+  'request-followup': id => modal('Agregar un mensaje','<label class="field">Mensaje<textarea name="text" required maxlength="600" rows="4"></textarea></label>',
+    (draft,memberId,values) => { followUpRequest(draft,memberId,id,Object.fromEntries(values)); return 'Mensaje enviado al club.'; },'Enviar'),
+  'application-approve': id => {
+    const item = (state.applications || []).find(entry => entry.id === id);
+    if (!item) return;
+    modal('Aprobar alta · '+item.name,'<p>Se crea la ficha como '+escapeHtml(item.plan)+', con los datos de contacto de la solicitud.</p>'+
+      (item.activity ? '<p>Si hay vacante, queda inscripto en la actividad elegida.</p>' : '')+'<p>El nuevo socio recibe un aviso de bienvenida con su número.</p>',
+      (draft,memberId,values,actor) => {
+        const {person,enrolled} = approveApplication(draft,id,employees[actor] || actor,item);
+        return {message:'Alta aprobada: '+person.number+' · '+person.name+'.',auditDetail:item.id+' · '+person.number+' · '+person.plan+(enrolled?' · '+enrolled:'')};
+      },'Aprobar alta');
+  },
+  'application-reject': id => {
+    const item = (state.applications || []).find(entry => entry.id === id);
+    if (!item) return;
+    modal('Rechazar solicitud · '+item.name,'<label class="field">Motivo (queda registrado)<input name="reason" required minlength="5" maxlength="200"></label>',
+      (draft,memberId,values,actor) => {
+        const result = rejectApplication(draft,id,values.get('reason'),employees[actor] || actor);
+        return {message:'Solicitud rechazada.',auditDetail:item.id+' · '+item.name+' · '+result.reason};
+      },'Rechazar');
+  },
+  'request-reply': id => {
+    const item = (state.requests || []).find(entry => entry.id === id);
+    if (!item) return;
+    modal('Responder · '+item.topic,'<p class="muted">'+escapeHtml(item.text)+'</p><label class="field">Respuesta<textarea name="text" required minlength="5" maxlength="600" rows="5"></textarea></label>'+
+      '<label class="option"><input type="checkbox" name="close"> Marcar como resuelta</label>',
+      (draft,memberId,values,actor) => {
+        const result = replyRequest(draft,id,Object.fromEntries(values),employees[actor] || actor);
+        return {message:'Respuesta enviada a la bandeja del socio.',auditDetail:item.id+' · '+item.topic+' · '+result.status};
+      },'Enviar respuesta');
+  },
+  'edit-event': id => {
+    const item = id ? eventCatalog(state).find(entry => entry.id === id) : null;
+    modal(item ? 'Editar evento' : 'Crear evento',eventFields(item),(draft,memberId,values) => {
+      const saved = saveEvent(draft,Object.fromEntries(values),item);
+      return {message:'Evento guardado.',auditDetail:saved.title+' · '+saved.date+' · Cupo '+saved.capacity+' · '+currency(saved.price)};
+    },'Guardar evento');
+  },
+  'att-all': () => document.querySelectorAll('#attendance-form input[name=present]:not(:disabled)').forEach(input => { input.checked = true; }),
+  report: async key => {
+    const builders = {padron:rosterCsv,morosos:debtorsCsv,asistencia:attendanceCsv,accesos:accessCsv,entradas:ticketsCsv,solicitudes:applicationsCsv};
+    if (!builders[key]) return;
+    const right = permitted(role,'reports') ? 'reports' : key === 'asistencia' && permitted(role,'attendance') ? 'attendance' : '';
+    if (!right) return notify('Este perfil no puede exportar reportes.');
+    const csv = builders[key](state);
+    await update(draft => { auditChange(draft,role,right,'Exportar reporte CSV · '+key); });
+    download(key+'-demo.csv','text/csv;charset=utf-8',csv);
+    render();
+    notify('Reporte descargado.');
+  },
   'close-dialog': () => dialog.close(),
   install: () => installApp(),
   print: () => window.print(),
@@ -439,8 +529,8 @@ document.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button || !actions[button.dataset.action]) return;
   const key = button.dataset.action;
-  if (staffActions.has(key) && !permitted(role,key)) return notify('Este perfil no tiene permiso.');
-  operation = key;
+  if (staffActions.has(rightFor(key)) && !permitted(role,rightFor(key))) return notify('Este perfil no tiene permiso.');
+  operation = rightFor(key);
   try { await actions[key](button.dataset.value); }
   catch (error) { notify(error.message); }
   finally { operation = ""; }
@@ -492,7 +582,19 @@ document.addEventListener('submit', async event => {
         },'Enviar ahora');
       operation = '';
     }
-    if (form.id === 'access-form') {
+    if (form.id === 'access-form' && checkPass(state,String(values.get('code') || ''))) {
+      if (!permitted(role,'gate')) return notify('Este perfil no registra ingresos.');
+      const code = String(values.get('code') || '');
+      const reading = await update(draft => {
+        const result = checkPass(draft,code);
+        admitPass(draft,result,employees[role] || role);
+        auditChange(draft,role,'gate','Control de ingreso · '+result.kind+' · '+result.name+' · '+result.result);
+        return result;
+      });
+      render();
+      document.querySelector('#access-form input')?.focus();
+      notify(reading.name+' · '+reading.result);
+    } else if (form.id === 'access-form') {
       if (!permitted(role,'gate')) return notify('Este perfil no registra ingresos.');
       const code = String(values.get('code') || '');
       const reading = await update(draft => {
@@ -504,6 +606,32 @@ document.addEventListener('submit', async event => {
       render();
       document.querySelector('#access-form input')?.focus();
       notify(reading.person.name+' · '+reading.label+(reading.stale ? ' · Código de otro día: pedí el carné actualizado.' : ''));
+    }
+    if (form.id === 'guest-form') {
+      const pass = await update(draft => inviteGuest(draft,selected,Object.fromEntries(values)));
+      render();
+      notify('Pase generado para '+pass.name+'. Compartile el código QR.');
+    }
+    if (form.id === 'request-form') {
+      await update(draft => openRequest(draft,selected,Object.fromEntries(values)));
+      render();
+      notify('Consulta enviada. Te avisamos cuando haya respuesta.');
+    }
+    if (form.id === 'application-form') {
+      const application = await update(draft => submitApplication(draft,Object.fromEntries(values)));
+      render();
+      notify('Solicitud '+application.id+' enviada. Secretaría la revisa y te avisa.');
+    }
+    if (form.id === 'attendance-form') {
+      if (!permitted(role,'attendance')) return notify('Este perfil no toma asistencia.');
+      const {activity,day} = form.dataset;
+      const result = await update(draft => {
+        const saved = saveAttendance(draft,activity,day,values.getAll('present'));
+        auditChange(draft,role,'attendance','Asistencia · '+saved.title+' · '+day+' · '+saved.present+' de '+saved.total);
+        return saved;
+      });
+      render();
+      notify('Asistencia guardada: '+result.present+' de '+result.total+' presentes.');
     }
     if (form.id === 'pay-form') {
       const ids = values.getAll('charge');
@@ -592,6 +720,11 @@ document.addEventListener('change', async event => {
     const count = audience(state,event.target.value).length;
     document.querySelector('#bulletin-count').textContent = count+(count===1?' socio recibirá':' socios recibirán')+' este comunicado.';
   }
+  if (['att-activity','att-date'].includes(event.target.id)) {
+    const activity = document.querySelector('#att-activity').value;
+    const day = document.querySelector('#att-date').value || today();
+    location.hash = '#admin/asistencia/'+encodeURIComponent(activity)+'/'+day;
+  }
   if (event.target.id === 'facility') {
     facility = event.target.value;
     render();
@@ -633,7 +766,7 @@ async function installApp() {
   }
 }
 document.querySelector('#install').addEventListener('click', installApp);
-setupViews();
+setupViews(()=>registry(state),id=>openMember(id,'cuenta'));
 document.querySelector('.skip').addEventListener('click', event => {
   event.preventDefault();
   main.focus();

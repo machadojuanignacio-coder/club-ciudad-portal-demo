@@ -70,7 +70,7 @@ export function readStored(storage) {
 export const total = entries => entries.reduce((sum, entry) => sum + entry.amount, 0);
 export const current = (state, id = state.memberId) => state.accounts[id];
 
-const referenceId = prefix => prefix + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)),
+export const referenceId = prefix => prefix + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(6)),
   byte => byte.toString(16).padStart(2,'0')).join('').toUpperCase();
 
 function selectCharges(account, chargeIds) {
@@ -227,9 +227,10 @@ export function saveActivity(state,values,original) {
   }
   if (!Number.isSafeInteger(item.fee) || item.fee < 1 || item.fee > 99999999 ||
       !Number.isSafeInteger(item.capacity) || item.capacity < 1 || item.capacity > 9999) throw new Error('Revisá arancel y cupo.');
-  if (roster(state,id).length > item.capacity) throw new Error('El cupo debe incluir a todos los inscriptos actuales.');
+  if (roster(state,id).length + heldSeats(state,id,'') > item.capacity) throw new Error('El cupo debe incluir a todos los inscriptos actuales.');
   if (items.some(other => other.id !== id && normalized(other.title) === normalized(item.title))) throw new Error('Ya existe una actividad con ese nombre.');
   state.catalog = previous ? items.map(other => other.id === id ? item : other) : [...items,item];
+  offerNextSeat(state,id);
   return item;
 }
 
@@ -238,10 +239,54 @@ export function enrollMember(state,memberId,id,expected,charge=false) {
   const activity = catalog(state).find(item=>item.id === id);
   if (!activity || account.enrollments.includes(id) !== expected) throw new Error('La inscripción cambió. Revisá la ficha.');
   if (!expected && !registry(state).some(item=>item.id===memberId && item.active)) throw new Error('El integrante está inactivo.');
-  if (!expected && (activity.paused || roster(state,id).length >= activity.capacity)) throw new Error('Inscripción cerrada o sin vacantes.');
+  if (!expected && (activity.paused || seatsLeft(state,id,memberId) <= 0)) throw new Error('Inscripción cerrada o sin vacantes.');
   const enrolled = toggleEnrollment(account,id,catalog(state));
   if (enrolled && charge && activityPaymentStatus(account,id) === 'new') addActivityCharge(account,id,today(),catalog(state));
+  if (enrolled && state.waitlists?.[id]) state.waitlists[id] = state.waitlists[id].filter(entry=>entry.member!==memberId);
+  if (!enrolled) offerNextSeat(state,id);
   return enrolled;
+}
+
+/* Lista de espera: la vacante liberada se ofrece por 48 horas al primero de la fila */
+export const waitlist = (state,id) => state.waitlists?.[id] ?? [];
+const heldSeats = (state,id,memberId) => waitlist(state,id).filter(entry=>entry.offered && entry.member!==memberId).length;
+export function seatsLeft(state,id,memberId = '') {
+  const activity = catalog(state).find(item=>item.id===id);
+  if (!activity) return 0;
+  if (!activity.capacity) return Infinity;
+  return Math.max(0,activity.capacity - roster(state,id).length - heldSeats(state,id,memberId));
+}
+export function joinWaitlist(state,memberId,id,day = today()) {
+  const activity = catalog(state).find(item=>item.id===id);
+  if (!activity) throw new Error('Actividad no disponible.');
+  if (!registry(state).some(person=>person.id===memberId && person.active)) throw new Error('El integrante está inactivo.');
+  if (current(state,memberId).enrollments.includes(id)) throw new Error('Ya figura inscripto en la actividad.');
+  if (waitlist(state,id).some(entry=>entry.member===memberId)) throw new Error('Ya está anotado en la lista de espera.');
+  if (!activity.paused && seatsLeft(state,id,memberId) > 0) throw new Error('Hay vacantes: podés inscribirte directamente.');
+  state.waitlists ??= {};
+  (state.waitlists[id] ??= []).push({member:memberId,since:day,offered:null});
+  return state.waitlists[id].length;
+}
+export function leaveWaitlist(state,memberId,id,day = today()) {
+  if (!waitlist(state,id).some(entry=>entry.member===memberId)) throw new Error('No figura en la lista de espera.');
+  state.waitlists[id] = waitlist(state,id).filter(entry=>entry.member!==memberId);
+  offerNextSeat(state,id,day);
+}
+export function offerNextSeat(state,id,day = today()) {
+  const activity = catalog(state).find(item=>item.id===id);
+  const offered = [];
+  if (!activity || activity.paused || !state.waitlists?.[id]) return offered;
+  state.waitlists[id] = state.waitlists[id].filter(entry=>!entry.offered || entry.offered >= shiftDay(day,-2));
+  for (const entry of state.waitlists[id]) {
+    if (seatsLeft(state,id) <= 0) break;
+    if (entry.offered || !registry(state).some(person=>person.id===entry.member && person.active)) continue;
+    entry.offered = day;
+    const account = current(state,entry.member);
+    (account.inbox ??= []).unshift({id:'vacante-'+id+'-'+day,title:'Se liberó un lugar en '+activity.title,
+      detail:'Confirmalo desde Actividades hasta el '+formatDay(shiftDay(day,2))+'.',at:new Date().toISOString(),kind:'cuenta',route:'actividades'});
+    offered.push(entry.member);
+  }
+  return offered;
 }
 
 export function registerCounterPayment(state,memberId,ids,method,reference,amount,shiftId = state.shift?.id) {
@@ -353,7 +398,8 @@ export const employees = {
   secretaria:'Secretaría · Martín',
   caja:'Caja · Valentina',
   tesoreria:'Tesorería · Pablo',
-  consulta:'Consulta · Elena'
+  consulta:'Consulta · Elena',
+  profe:'Profesora · Lucía'
 };
 export function configureStaff(state) {
   for (const key of Object.keys(employees)) if (key.startsWith('emp-')) { delete employees[key]; delete rights[key]; }
@@ -365,10 +411,11 @@ export function configureStaff(state) {
   }
 }
 const rights = {
-  secretaria:['notice','record','gate','person','edit-activity','staff-add','staff-remove','staff-charge'],
+  secretaria:['notice','record','gate','person','edit-activity','staff-add','staff-remove','staff-charge','applications','requests','attendance','events','reports'],
   caja:['start-shift','end-shift','counter-payment'],
-  tesoreria:['plan','review','close-batch','issue-dues','ledger-csv','balances'],
-  consulta:[]
+  tesoreria:['plan','review','close-batch','issue-dues','ledger-csv','balances','reports'],
+  consulta:[],
+  profe:['attendance','gate']
 };
 export function permitted(role,operation) {
   return role==='direccion' || rights[role]?.includes(operation) === true;

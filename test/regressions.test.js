@@ -7,7 +7,7 @@ import {
 } from '../public/domain.js';
 import { assign, eligible, refinance, schedule } from '../public/records.js';
 import { openLedger, issueDues, previewDues, ledgerCsv } from '../public/treasury.js';
-import { pageHtml, personFields } from '../public/ui.js';
+import { backLink, pageHtml, personFields } from '../public/ui.js';
 
 test('titulares nuevos ocultan checkbox de baja en personFields y bloquean baja en dominio', () => {
   const state = makeDemo();
@@ -62,7 +62,7 @@ test('Caja conserva su vista en cobros, comprobantes y selector inline de socio'
   assert.match(listHtml, new RegExp(`#admin/recibos/leo/${receipt.id}`));
   const detailHtml = pageHtml('admin', `recibos/leo/${receipt.id}`, state, '', 'caja');
   assert.match(detailHtml, /Nuevo cobro/);
-  assert.match(detailHtml, /Volver a cobros/);
+  assert.match(backLink('admin', `recibos/leo/${receipt.id}`), /href="#admin\/recibos".*Volver a Cobros/);
   assert.match(detailHtml, /Caja 1/);
 });
 

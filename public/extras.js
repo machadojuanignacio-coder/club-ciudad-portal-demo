@@ -129,7 +129,11 @@ export function accessPage(state, role) {
   const last = log[0];
   const person = last && registry(state).find(item => item.id === last.member);
   let result = '<div class="gate-result idle">'+icon('carnet')+'<p>Escaneá el carné o escribí el número de socio.</p></div>';
-  if (person) {
+  if (last?.kind) {
+    result = '<div class="gate-result '+(last.tone || 'warn')+'" role="status"><span class="portrait initials large" aria-hidden="true">'+icon(last.kind === 'invitado' ? 'invitados' : 'eventos')+'</span>'+
+      '<div><span class="gate-verdict">'+escapeHtml(last.result)+'</span><h2>'+escapeHtml(last.name)+'</h2><p>'+escapeHtml(last.title || '')+' · '+clockTime(last.at)+'</p>'+
+      ((last.reasons || []).length ? '<ul>'+last.reasons.map(text => '<li>'+escapeHtml(text)+'</li>').join('')+'</ul>' : '<p>Sin observaciones.</p>')+'</div></div>';
+  } else if (person) {
     const reading = standing(state, person);
     const reasons = accessReasons(state, person);
     result = '<div class="gate-result '+reading.tone+'" role="status">'+portrait(current(state, person.id), person, 'large')+
@@ -140,15 +144,16 @@ export function accessPage(state, role) {
   const allowed = permitted(role, 'gate');
   const today_ = today();
   const todayLog = log.filter(item => item.day === today_);
-  const history = log.slice(0, 12).map(item => row(escapeHtml(item.name), escapeHtml(item.number)+' · '+clockTime(item.at),
-    status(item.result, item.allowed ? 'green' : 'amber'), 'carnet')).join('');
+  const history = log.slice(0, 12).map(item => row(escapeHtml(item.name), (item.kind ? (item.kind === 'invitado' ? 'Invitado · ' : 'Entrada · ') : '')+escapeHtml(item.number)+' · '+clockTime(item.at),
+    status(item.result, item.allowed ? 'green' : 'amber'), item.kind === 'invitado' ? 'invitados' : item.kind ? 'eventos' : 'carnet')).join('');
   return heading('Control de ingreso', 'Compatible con lectores QR USB: el lector escribe el código y confirma solo.')+
     '<div class="grid split"><section class="panel"><form id="access-form" class="search access-search">'+icon('carnet')+
-    '<input name="code" aria-label="Código del carné o número de socio" placeholder="Código QR o número (ej. DEMO-1042)" autocomplete="off" required maxlength="60" '+(allowed ? 'autofocus' : 'disabled')+'>'+
+    '<input name="code" aria-label="Código del carné o número de socio" placeholder="Carné, pase de invitado, entrada o número (ej. DEMO-1042)" autocomplete="off" required maxlength="60" '+(allowed ? 'autofocus' : 'disabled')+'>'+
     '<button class="button primary" '+(allowed ? '' : 'disabled')+'>Verificar</button></form>'+result+'</section>'+
     '<div class="stack"><div class="figures access-stats">'+
     '<div><small>Ingresos hoy</small><strong>'+todayLog.length+'</strong></div>'+
-    '<div><small>Con observaciones</small><strong>'+todayLog.filter(item => !item.allowed).length+'</strong></div></div>'+
+    '<div><small>Con observaciones</small><strong>'+todayLog.filter(item => !item.allowed).length+'</strong></div>'+
+    '<div><small>Invitados y entradas hoy</small><strong>'+todayLog.filter(item => item.kind).length+'</strong></div></div>'+
     card('Últimas lecturas', history ? list(history) : empty('Las lecturas quedarán registradas acá.'))+'</div></div>';
 }
 
@@ -206,7 +211,12 @@ export function boardCharts(state) {
 }
 
 export function seedCallout(state, role) {
-  if (state.sampleRoster || !permitted(role, 'seed-roster')) return '';
+  if (!permitted(role, 'seed-roster')) return '';
+  if (state.sampleRoster && !state.sampleServices) {
+    return '<section class="panel seed-callout"><div><h2>Sumar ejemplos de los nuevos servicios</h2><p>Asistencia de las últimas semanas, una actividad con lista de espera, solicitudes de alta, consultas de socios y entradas vendidas.</p></div>'+
+      action('seed-services', 'Cargar ejemplos', '', 'primary')+'</section>';
+  }
+  if (state.sampleRoster) return '';
   return '<section class="panel seed-callout"><div><h2>Probar con un padrón realista</h2><p>Carga 36 socios ficticios en 18 familias, con 6 meses de pagos, morosos, aptos vencidos e inscripciones. Sirve para mostrar el sistema a la Comisión.</p></div>'+
     action('seed-roster', 'Cargar padrón de ejemplo', '', 'primary')+'</section>';
 }

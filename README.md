@@ -6,8 +6,8 @@ Primera versión funcional para navegador y como aplicación web instalable (PWA
 
 Abrí Gestion Muni en VS Code o Antigravity. El código del Portal de socios está en `public/` y la aplicación Club Ciudad Gestión para Windows se prepara en `desktop/`.
 
-- Windows 0.6.0. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
-- Portal de socios 0.6.0. Abrí `entregables/Web/Portal-Socios-0.6.0.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
+- Windows 0.7.0. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
+- Portal de socios 0.7.0. Abrí `entregables/Web/Portal-Socios-0.7.0.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
 - Datos locales de Windows. Las copias del perfil están en `respaldos/`. Los entregables y las copias del perfil quedan fuera de Git.
 
 ## Abrir y probar
@@ -22,6 +22,20 @@ npm test
 Abrí <http://127.0.0.1:4173>. Para servirlo en un alojamiento estático, la raíz publicable es `public/`. La instalación y la caché offline requieren HTTPS o localhost. En computadoras y Android, usá la opción de instalación del navegador. En iPhone, usá Safari y «Agregar a inicio». La carcasa queda disponible sin conexión luego de una primera carga completa. El portal oficial requiere conexión.
 
 Para generar una versión de consulta que se abre como archivo HTML, ejecutá `node scripts/build-preview.mjs`. La instalación y el modo offline por caché se comprueban con la versión servida.
+
+## Novedades de 0.7.0
+
+- **Eventos y entradas**: el socio compra o reserva entradas para él y sus invitados; se cargan a su cuenta y cada entrada tiene QR. Administración crea eventos, ve la venta y el listado.
+- **Pases de invitado**: QR por invitado y por día, con límite mensual de ejemplo por grupo familiar (4). Se valida una sola vez en el ingreso.
+- **Control de ingreso**: además del carné, lee pases de invitado y entradas, y avisa si es de otro día, si ya se usó o si la entrada está impaga.
+- **Lista de espera**: si una actividad no tiene vacantes, el socio se anota. Cuando se libera un lugar se le ofrece por 48 horas y le llega un aviso.
+- **Asistencia**: planilla de presentes por clase pensada para el celular del profe (nuevo perfil Profesora), con porcentaje por socio y exportación.
+- **Hacete socio**: solicitud de alta online; Secretaría la aprueba (crea la ficha, el número y el aviso de bienvenida) o la rechaza con motivo.
+- **Consultas y reclamos**: el socio escribe, Secretaría responde desde una bandeja única y la respuesta llega a sus notificaciones.
+- **Reportes**: padrón, morosos con días de atraso, asistencia, accesos, entradas y solicitudes en CSV.
+- **Búsqueda rápida**: botón de lupa o Ctrl + K para ir a cualquier socio o pantalla.
+- **Comisión**: nuevo bloque “Servicios al socio” con solicitudes, consultas, asistencia, entradas y listas de espera.
+- **Arreglos**: la barra de gestión queda pegada al borde derecho en pantallas anchas y todas las pantallas internas tienen “Volver”.
 
 ## Novedades de 0.6.0
 

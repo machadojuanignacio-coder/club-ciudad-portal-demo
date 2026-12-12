@@ -86,7 +86,12 @@ export const capabilities = {
   balances: 'Exportar saldos',
   review: 'Conciliar',
   'close-batch': 'Cerrar lote',
-  'ledger-csv': 'Exportar libro'
+  'ledger-csv': 'Exportar libro',
+  applications: 'Solicitudes de alta',
+  requests: 'Responder consultas',
+  attendance: 'Tomar asistencia',
+  events: 'Gestionar eventos',
+  reports: 'Exportar reportes'
 };
 
 export function authorize(role, key) {
