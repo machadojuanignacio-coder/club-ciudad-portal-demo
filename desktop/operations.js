@@ -14,12 +14,12 @@ export function extraActions(get,modal,notify){
     authorize(role,key);
     const p=registry(s).find(x=>x.id===id);
     const stamp=JSON.stringify(current(s,id));
-    modal(capabilities[key]+' · '+e(p.name),html,(draft,member,v)=>{
-      authorize(role,key);
+    modal(capabilities[key]+' · '+p.name,html,(draft,member,v,actor)=>{
+      authorize(actor,key);
       const account=current(draft,member);
       if(stamp!==JSON.stringify(account))throw Error('Cambió la cuenta. Volvé a abrir la ficha.');
-      const message=save(account,v,draft);
-      log(draft,member,role,message);
+      const message=save(account,v,draft,actor);
+      log(draft,member,actor,message);
       return message;
     },label,id);
   }
@@ -33,14 +33,14 @@ export function extraActions(get,modal,notify){
         field('Referencia de documento ficticio','<input name="doc" maxlength="24" value="'+e(a.doc||'')+'">')+
         field('Vencimiento del apto','<input type="date" name="fit" value="'+e(a.fit||'')+'">')+
         check('docs','Documentación verificada',a.docs)+check('blocked','Bloquear ingreso',a.blocked)+
-        field('Agregar observación interna','<textarea name="note" maxlength="350" rows="2"></textarea>'),(b,v,d)=>{
+        field('Agregar observación interna','<textarea name="note" maxlength="350" rows="2"></textarea>'),(b,v,d,actor)=>{
           if(pending)throw Error('Esperá que se procese la foto.');
           const doc=v.get('doc').trim().toUpperCase();
           if(doc&&registry(d).some(p=>p.id!==id&&current(d,p.id).doc===doc))throw Error('Documento ya registrado.');
           const before={fit:b.fit,docs:b.docs,blocked:b.blocked,doc:b.doc,photo:b.photo};
           Object.assign(b,{doc,fit:v.get('fit'),docs:v.has('docs'),blocked:v.has('blocked'),photo:v.has('remove')?'':photo});
           const note=v.get('note').trim();
-          if(note)(b.notes??=[]).unshift({text:note,actor:employees[get()[1]],day:today()});
+          if(note)(b.notes??=[]).unshift({text:note,actor:employees[actor]||actor,day:today()});
           return 'Legajo · '+fitness(b)+' · '+(b.blocked?'Bloqueado':'Sin bloqueo')+(note?' · Nota agregada':'')+(before.fit!==b.fit?' · Apto actualizado':'');
         },'Guardar legajo');
       const input=document.querySelector('#avatar');

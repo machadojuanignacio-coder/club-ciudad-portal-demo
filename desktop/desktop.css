@@ -12,14 +12,8 @@ body {font:14px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabula
 .owner,.member {max-width:215px}
 .bell {background:#e7f1fa;color:#10486c;border-radius:7px}
 #desktop,#install,[data-action="install"],.bottom,.demo-nav,.portal-note,footer {display:none}
-.layout {max-width:none;grid-template-columns:202px minmax(0,1fr);min-height:calc(100vh - 68px)}
-.rail {position:sticky;top:68px;height:calc(100vh - 68px);overflow:auto;scrollbar-width:thin;scrollbar-color:#46637d #10283f;align-self:start;padding:18px 12px;background:#10283f}
-.rail nav {gap:3px}
-.rail nav a {padding:10px 12px;font-size:14px;font-weight:500;border-radius:6px;color:#d5e4ef}
-.rail nav a[aria-current] {box-shadow:inset 3px 0 #73c7ee;background:#1e486a}
-.rail nav a:nth-of-type(3),.rail nav a:nth-of-type(6),.rail nav a:nth-of-type(9) {margin-bottom:14px}
-.rail .group-label {padding:6px 12px;color:#9db8ce;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
-.rail .environment {margin:24px 12px 0;border-top:1px solid #385066;padding-top:15px;font-size:12px;color:#bdd4e5}
+.layout {max-width:none;min-height:calc(100vh - 68px)}
+.summary-panels {margin-bottom:16px}
 main {padding:19px clamp(16px,2vw,35px) 28px;max-width:1720px;margin:auto}
 h1,.page-heading h1 {font-size:26px;letter-spacing:-.035em}
 h2,.panel h2 {font-size:18px;letter-spacing:-.025em}
@@ -82,7 +76,6 @@ h2,.panel h2 {font-size:18px;letter-spacing:-.025em}
 #terms {font-variant-numeric:tabular-nums;line-height:1.8}
 @media print {.office-tools, .record-list button {display:none}}
 @media(max-width:1150px){
-  .layout {grid-template-columns:170px minmax(0,1fr)}
   .directory td,.directory th {padding:8px}
   .directory-tools input {flex-basis:100%}
   .metrics a {padding:10px}

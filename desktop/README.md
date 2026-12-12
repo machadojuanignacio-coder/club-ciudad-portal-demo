@@ -1,6 +1,6 @@
 # Club Ciudad Gestión 0.5.0 · Demo para Windows x64
 
-Descargá Club-Ciudad-Gestion-0.5.0-Windows-x64.exe en Releases. Ejecutá el asistente y abrí Club Ciudad Gestión desde Inicio. La compilación publicada está autofirmada para el piloto. Preferí ClubCiudad-Piloto-0.5.0.zip, que trae el instalador, el certificado público y la verificación manual. Revisá FIRMA.md antes de ejecutar. No instala certificados de confianza. Windows puede mostrar avisos. SHA-256 del verificador Verificar-Piloto.ps1 en el ZIP: 571FAF864F104410FE78CBB27CE8ACABAD12F2ACEDAE630D27A1E30220EC33F6. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
+Descargá `ClubCiudad-Piloto-0.5.0.zip` en Releases (incluye el instalador, el certificado público, el manifiesto firmado y `Verificar-Piloto.ps1` firmado). Revisá `FIRMA.md` y validá la huella del certificado y el verificador por un canal independiente antes de ejecutar. No instala certificados de confianza; Windows puede mostrar avisos. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
 
 ## Selector de vista
 
@@ -19,7 +19,7 @@ Arriba a la derecha elegí Socio, Administración, Caja, Tesorería o Comisión.
 
 ## Datos y límites
 
-La app guarda el estado en SQLite dentro del perfil de Windows e importa la copia local anterior al primer inicio. Conserva esa copia. La versión vieja no ve los cambios nuevos. Gestión permite exportar el estado en JSON, incluidas notas y miniaturas. No hay restauración automática. El piloto usa un registro JSON en SQLite y requiere ensayos de escala antes de cargar padrones grandes.
+La app guarda el estado en SQLite (modo WAL) dentro del perfil de Windows e importa la copia local anterior al primer inicio. Al detectar un cambio de versión guarda automáticamente una copia preventiva en `userData/backups/`. La versión vieja no ve los cambios nuevos. Gestión permite exportar el estado en JSON, incluidas notas y miniaturas. No hay restauración automática. El piloto usa un registro JSON en SQLite y requiere ensayos de escala antes de cargar padrones grandes.
 
 La vista local escucha en 127.0.0.1 únicamente mientras está habilitada. La web pública, la PWA, otros equipos y los teléfonos siguen independientes. Para producción restan servidor central con autenticación y permisos efectivos, protección de datos, copias restaurables, pruebas de concurrencia, revisión de las reglas del club e integración de cobros. Ver FIRMA.md antes de distribuir una versión firmada.
 

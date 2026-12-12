@@ -1,4 +1,4 @@
-import { categories, registry } from './domain.js';
+import { categories, csvCell, registry } from './domain.js';
 import { current, paymentOrders, today, total } from './domain.js';
 
 export function openLedger(state) {
@@ -10,7 +10,10 @@ export function openLedger(state) {
       const review = state.reviews?.[key];
       const gross = total(receipt.items);
       const difference = review ? gross - review.fee - review.net : null;
+      const shiftId = receipt.counter?.shiftId;
+      const shiftOpen = Boolean(shiftId && state.shift?.id === shiftId);
       return {key, member:member.name, receipt:receipt.id, date:receipt.date, gross,
+        origin:receipt.counter ? 'Caja' : 'Online', shiftId, shiftOpen,
         method:receipt.counter?.method,reference:receipt.counter?.reference,
         fee:review?.fee, net:review?.net, difference,
         status:!review ? 'Sin revisar' : difference === 0 ? 'Conciliado' : 'Diferencia'};
@@ -50,7 +53,9 @@ export function issueDues(state,period) {
   for (const {member} of dues.items) {
     const account = current(state,member.id);
     const id = 'social-' + member.id + '-' + period;
-    if (account.charges.some(item => item.id === id) || account.receipts.some(receipt => receipt.items.some(item => item.id === id))) {
+    if (account.charges.some(item => item.id === id) ||
+        account.plans?.some(plan => plan.source.some(item => item.id === id)) ||
+        account.receipts.some(receipt => receipt.items.some(item => item.id === id))) {
       throw new Error('Ya existe una cuota para este período.');
     }
   }
@@ -72,12 +77,9 @@ export function previewDues(state) {
 }
 
 export function ledgerCsv(entries) {
-  const rows = [['Fecha','Socio','Comprobante','Medio en caja','Referencia','Bruto ARS','Descuentos ARS','Neto ARS','Diferencia ARS','Estado'],
-    ...entries.map(item => [item.date,item.member,item.receipt,item.method,item.reference,item.gross,item.fee,item.net,item.difference,item.status])];
-  return '\ufeff' + rows.map(row => row.map(value => {
-    const text = String(value ?? '').replaceAll('"','""');
-    return '"' + (typeof value === 'string' && /^[=+@-]/.test(text) ? "'" : '') + text + '"';
-  }).join(';')).join('\r\n');
+  const rows = [['Fecha','Socio','Comprobante','Origen','Medio en caja','Referencia','Bruto ARS','Descuentos ARS','Neto ARS','Diferencia ARS','Estado'],
+    ...entries.map(item => [item.date,item.member,item.receipt,item.origin || (item.method ? 'Caja' : 'Online'),item.method,item.reference,item.gross,item.fee,item.net,item.difference,item.status])];
+  return '\ufeff' + rows.map(row => row.map(csvCell).join(';')).join('\r\n');
 }
 
 export const pendingCount = state => registry(state).reduce((sum,member) =>
