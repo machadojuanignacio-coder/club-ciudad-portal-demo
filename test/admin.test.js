@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeDemo, enrollMember, saveActivity, startPaymentDemo, registerCounterPayment, roster, total } from '../public/domain.js';
+import { makeDemo, openCounter, enrollMember, saveActivity, startPaymentDemo, registerCounterPayment, roster, total } from '../public/domain.js';
 import { openLedger, ledgerCsv } from '../public/treasury.js';
 import { pageHtml, activityFields } from '../public/ui.js';
 
@@ -8,6 +8,7 @@ const values = {title:'Hockey sobre patines',category:'Equipo',schedule:'Lunes 1
 
 test('alta, cupo, inscripción, cobro y comprobante comparten el mismo registro',()=>{
   const state = makeDemo();
+  openCounter(state,'Mostrador',0);
   state.memberId = 'leo';
   const activity = saveActivity(state,values);
   assert.match(pageHtml('actividades','',state,''),/Hockey sobre patines/);
@@ -33,6 +34,7 @@ test('alta, cupo, inscripción, cobro y comprobante comparten el mismo registro'
 
 test('un cargo en proceso online no se cobra en mostrador',()=>{
   const state = makeDemo();
+  openCounter(state,'Mostrador',0);
   startPaymentDemo(state,'ana',['ana-cuota']);
   assert.throws(()=>registerCounterPayment(state,'ana',['ana-cuota'],'Efectivo','',24500),/pendiente/);
   assert.throws(()=>registerCounterPayment(state,'leo',['leo-cuota'],'Transferencia','',14500),/referencia/);

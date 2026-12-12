@@ -1,6 +1,6 @@
 import { openLedger, pendingCount, previewDues } from './treasury.js';
 import { legacyBase, members, news, notices, official } from './data.js';
-import { catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
+import { counterTotals, memberOverview, catalog, roster, activityPaymentStatus, chargesInPayment, current, currency, formatDay, isSlotOccupied, makeSlots, matches, paymentOrders, today, total } from './domain.js';
 
 const paths = {
   inicio:'<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
@@ -278,9 +278,11 @@ export function activityFields(item) {
 }
 
 function adminPage(state,id) {
-  const tabs = [['','Socios'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
+  const tabs = [['panel','Resumen'],['','Socios'],['turno','Turno de caja'],['actividades','Actividades'],['caja','Caja'],['recibos','Cobros en caja']];
   const top = heading('Administración','Mostrador de prueba · datos compartidos en este navegador',link('tesoreria','Tesorería'))+
     '<div class="section-actions">'+tabs.map(([key,title])=>link('admin/'+key,title,key===id?'primary':'secondary')).join('')+'</div>';
+  if (id === 'panel') return top+managementPage(state);
+  if (id === 'turno') return top+shiftView(state);
   if (id === 'actividades') {
     return top+'<div class="section-actions">'+action('edit-activity','Crear actividad','','primary')+'</div><div class="grid cards">'+catalog(state).map(item=>{
       const people = roster(state,item.id);
@@ -292,10 +294,11 @@ function adminPage(state,id) {
   if (id === 'recibos') {
     const entries = members.flatMap(member=>current(state,member.id).receipts.filter(item=>item.counter).map(item=>({member,item})));
     return top+card('Cobros registrados en mostrador',(!entries.length ? empty('Todavía no hay cobros en caja.') : list(entries.map(({member,item})=>row(member.name+' · '+currency(total(item.items)),
-      formatDay(item.date)+' · '+item.counter.method+' · '+escapeHtml(item.counter.reference || item.id),
+      formatDay(item.date)+' · '+escapeHtml(item.counter.operator || 'Turno anterior')+' · '+item.counter.method+' · '+escapeHtml(item.counter.reference || item.id),
       action('open-receipt','Ver comprobante',member.id+'/'+item.id))).join(''))));
   }
   if (id === 'caja') {
+    if (!state.shift) return top+card('Abrí la caja para cobrar','<p>Registrá el responsable y el fondo inicial del turno.</p>'+action('start-shift','Abrir caja','','primary'));
     const account = current(state);
     const locked = chargesInPayment(account);
     const available = account.charges.filter(charge=>!locked.has(charge.id));
@@ -303,19 +306,75 @@ function adminPage(state,id) {
     const fields = account.charges.map(charge=>'<label class="item check"><input type="checkbox" name="charge" value="'+escapeHtml(charge.id)+'" '+(locked.has(charge.id)?'disabled':'checked')+'><span class="item-label"><strong>'+
       escapeHtml(charge.label)+'</strong><small>'+(locked.has(charge.id)?'En pago online':'Vence el '+formatDay(charge.due))+'</small></span>'+currency(charge.amount)+'</label>').join('');
     return top+'<div class="narrow">'+card(member.name+' · '+member.number,
-      '<div class="section-actions">'+link('admin','Cambiar socio')+'</div><form id="counter-form">'+fields+
+      '<p>Caja abierta · '+escapeHtml(state.shift.operator)+'</p><div class="section-actions">'+link('admin','Cambiar socio')+'</div><form id="counter-form">'+fields+
       (available.length ? '<div class="pay-summary">Total a cobrar<strong id="selection-total">'+currency(total(available))+'</strong></div>'+
         '<label class="field">Medio de pago<select name="method"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta en caja</option></select></label>'+
         '<label class="field">Referencia ficticia (opcional en efectivo)<input name="reference" maxlength="50" placeholder="Ej. TR-1024"></label><button class="button primary">Revisar cobro demo</button>' :
         empty('Sin cargos disponibles para cobrar en caja.'))+'</form>')+'</div>';
   }
-  return top+'<div class="grid cards">'+members.map(member=>{
+  const filters = '<div class="member-tools"><input type="search" id="find-member" aria-label="Buscar socio" placeholder="Nombre, número o actividad">'+
+    '<select id="find-status" aria-label="Filtrar por saldo"><option value="">Todos los saldos</option><option value="due">Con saldo</option><option value="late">Con deuda vencida</option><option value="paid">Al día</option></select>'+
+    action('balances','Exportar saldos CSV')+'</div><p id="no-results" hidden>Sin coincidencias. Probá otro nombre o filtro.</p>';
+  return top+filters+'<div class="grid cards">'+memberOverview(state).map(member=>{
     const account = current(state,member.id);
     const items = catalog(state).filter(activity=>account.enrollments.includes(activity.id));
-    return card(member.name,'<p>'+member.number+' · '+member.category+'</p><strong class="amount">'+currency(total(account.charges))+'</strong><p>Saldo pendiente</p>'+
+    const search = escapeHtml([member.name,member.number,...items.map(item=>item.title)].join(' '));
+    const flags = member.overdue ? 'due late' : member.balance ? 'due' : 'paid';
+    return '<div data-search="'+search+'" data-balance="'+flags+'">'+card(member.name,'<p>'+member.number+' · '+member.category+'</p><strong class="amount">'+currency(total(account.charges))+'</strong><p>Saldo pendiente</p>'+(member.overdue ? status('Vencido · '+currency(member.overdue),'red') : '')+
       '<div class="actions">'+action('counter','Cobrar',member.id,'primary')+action('staff-add','Inscribir',member.id)+action('member-account','Ver cuenta',member.id)+'</div>'+
       list(items.map(item=>row(escapeHtml(item.title),escapeHtml(item.schedule),'<div class="actions">'+
         (activityPaymentStatus(account,item.id)==='new'?action('staff-charge','Cargar arancel',member.id+'/'+item.id):'')+
-        action('staff-remove','Dar de baja',member.id+'/'+item.id,'quiet')+'</div>')).join('')));
+        action('staff-remove','Dar de baja',member.id+'/'+item.id,'quiet')+'</div>')).join('')))+'</div>';
   }).join('')+'</div>';
+}
+
+const localTime = timestamp => new Date(timestamp).toLocaleString('es-AR',{
+  timeZone:'America/Argentina/Buenos_Aires',dateStyle:'short',timeStyle:'short'
+});
+
+function metric(label,value,route) {
+  const body = '<small>'+label+'</small><strong>'+value+'</strong>';
+  return route ? '<a href="#'+route+'">'+body+'</a>' : '<div>'+body+'</div>';
+}
+
+function shiftView(state) {
+  const active = counterTotals(state);
+  const history = state.shiftHistory || [];
+  const summary = active ? '<div class="figures">'+metric('Fondo inicial',currency(active.float))+
+    metric('Cobros del turno',currency(active.gross))+metric('Efectivo esperado',currency(active.expected))+'</div>'+
+    card('Caja abierta · '+escapeHtml(active.operator),'<p>Desde '+localTime(active.opened)+' · '+active.count+' cobros</p>'+
+      list(row('Efectivo','',currency(active.cash))+row('Transferencias','',currency(active.bank))+row('Tarjetas','',currency(active.card)))+
+      '<div class="actions">'+link('admin/caja','Registrar cobro','primary')+action('end-shift','Hacer arqueo')+'</div>') :
+    card('Caja cerrada','<p>Indicá quién atiende y cuánto efectivo hay al empezar el turno.</p>'+action('start-shift','Abrir caja','','primary'));
+  const details = history.map(item=>'<details class="shift-history"><summary>'+escapeHtml(item.operator)+' · '+localTime(item.closed)+' · '+currency(item.gross)+'</summary>'+
+    '<p>Apertura '+localTime(item.opened)+' · '+item.count+' cobros</p>'+
+    '<p>Fondo inicial '+currency(item.float)+' · Efectivo cobrado '+currency(item.cash)+'</p>'+
+    '<p>Transferencias '+currency(item.bank)+' · Tarjetas '+currency(item.card)+'</p>'+
+    '<p>Esperado '+currency(item.expected)+' · Contado '+currency(item.counted)+'</p>'+
+    status(item.difference ? 'Diferencia '+currency(item.difference) : 'Caja cuadrada',item.difference?'red':'green')+
+    '<p>'+escapeHtml(item.note)+'</p></details>').join('');
+  return '<div class="stack">'+summary+card('Historial de arqueos',details || empty('Todavía no hay turnos cerrados.'))+'</div>';
+}
+
+function managementPage(state) {
+  const people = memberOverview(state);
+  const gross = people.reduce((sum,item)=>sum+item.balance,0);
+  const overdue = people.reduce((sum,item)=>sum+item.overdue,0);
+  const entries = openLedger(state);
+  const vacancies = catalog(state).map(activity=>{
+    const count = roster(state,activity.id).length;
+    const limit = activity.capacity;
+    const available = limit ? limit-count : null;
+    return row(escapeHtml(activity.title),count+' inscriptos'+(limit?' de '+limit:' · Sin cupo definido'),
+      status(activity.paused?'Pausada':available===null?'Abierta':available===0?'Completa':available+' vacantes',
+        activity.paused || available===0?'amber':'green'));
+  }).join('');
+  const unresolved = entries.filter(entry=>entry.difference !== 0).length;
+  return '<div class="stack"><div class="figures">'+metric('Saldo de socios',currency(gross),'admin')+
+    metric('Deuda vencida',currency(overdue),'admin')+metric('Cobros por revisar',unresolved,'tesoreria')+'</div>'+
+    '<div class="grid split">'+card('Ocupación de actividades',list(vacancies)+link('admin/actividades','Gestionar actividades'))+
+    card('Seguimiento del día',list(row('Caja',state.shift?'Abierta · '+escapeHtml(state.shift.operator):'Cerrada',link('admin/turno','Ver turno'))+
+      row('Pagos online',pendingCount(state)+' pendientes de confirmación',link('tesoreria','Ver resumen'))+
+      row('Cuentas con saldo',people.filter(person=>person.balance>0).length+' de '+people.length,link('admin','Ver socios')))+
+      action('balances','Exportar saldos CSV'))+'</div></div>';
 }

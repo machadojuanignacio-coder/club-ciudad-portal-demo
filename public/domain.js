@@ -231,7 +231,8 @@ export function enrollMember(state,memberId,id,expected,charge=false) {
   return enrolled;
 }
 
-export function registerCounterPayment(state,memberId,ids,method,reference,amount) {
+export function registerCounterPayment(state,memberId,ids,method,reference,amount,shiftId = state.shift?.id) {
+  if (!state.shift || state.shift.id !== shiftId) throw new Error('Abrí la caja o revisá el turno actual.');
   if (!['Efectivo','Transferencia','Tarjeta en caja'].includes(method)) throw new Error('Elegí el medio de pago.');
   const code = reference.trim().toUpperCase();
   if (method !== 'Efectivo' && !code) throw new Error('Falta la referencia de la operación.');
@@ -242,6 +243,52 @@ export function registerCounterPayment(state,memberId,ids,method,reference,amoun
   const items = selectCharges(current(state,memberId),ids);
   if (total(items) !== amount) throw new Error('El importe cambió. Revisá los cargos.');
   const receipt = payDemo(state,memberId,ids);
-  receipt.counter = {method,reference:code};
+  receipt.counter = {method,reference:code,shiftId,operator:state.shift.operator};
   return receipt;
+}
+
+export function openCounter(state,operator,float) {
+  if (state.shift) throw new Error('Ya hay una caja abierta.');
+  if (!operator.trim() || operator.length > 45) throw new Error('Indicá el responsable del turno.');
+  if (!Number.isSafeInteger(float) || float < 0 || float > 999999999) throw new Error('Revisá el fondo inicial.');
+  state.shift = {id:referenceId('CAJA-'),operator:operator.trim(),float,opened:new Date().toISOString()};
+}
+
+export function counterTotals(state) {
+  const shift = state.shift;
+  if (!shift) return null;
+  const receipts = Object.values(state.accounts).flatMap(account=>account.receipts)
+    .filter(receipt=>receipt.counter?.shiftId === shift.id);
+  const byMethod = method => receipts.filter(item=>item.counter.method === method)
+    .reduce((sum,item)=>sum+total(item.items),0);
+  const cash = byMethod('Efectivo');
+  const bank = byMethod('Transferencia');
+  const card = byMethod('Tarjeta en caja');
+  return {...shift,cash,bank,card,expected:shift.float+cash,gross:cash+bank+card,count:receipts.length};
+}
+
+export function closeCounter(state,preview,counted,note) {
+  const snapshot = counterTotals(state);
+  if (!snapshot || JSON.stringify(snapshot)!==JSON.stringify(preview)) throw new Error('El turno cambió. Volvé a revisar la caja.');
+  if (!Number.isSafeInteger(counted) || counted < 0) throw new Error('Revisá el efectivo contado.');
+  const difference = counted - snapshot.expected;
+  if (difference && !note.trim()) throw new Error('Explicá la diferencia para registrar el cierre.');
+  state.shiftHistory ??= [];
+  state.shiftHistory.unshift({...snapshot,counted,difference,note:note.trim().slice(0,180),closed:new Date().toISOString()});
+  state.shift = null;
+}
+
+export function memberOverview(state) {
+  return members.map(member=>{
+    const account = current(state,member.id);
+    const due = account.charges.map(charge=>charge.due).sort()[0];
+    const balance = total(account.charges);
+    return {...member,balance,due,overdue:account.charges.filter(charge=>charge.due < today())
+      .reduce((sum,item)=>sum+item.amount,0),enrolled:account.enrollments.length};
+  });
+}
+
+export function balancesCsv(state) {
+  const rows = memberOverview(state).map(person=>[person.number,person.name,person.balance,person.overdue,person.due || '',person.enrolled]);
+  return '\ufeffSocio;Nombre;Saldo ARS;Vencido ARS;Primer vencimiento;Inscripciones\r\n'+rows.map(row=>row.join(';')).join('\r\n');
 }

@@ -1,7 +1,7 @@
 import { closeBatch, issueDues, ledgerCsv, openLedger, previewDues, reviewReceipt } from './treasury.js';
 import { members, news, notices } from './data.js';
 import {
-  STORAGE_KEY, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
+  STORAGE_KEY, balancesCsv, closeCounter, counterTotals, matches, openCounter, addActivityCharge, calendarFile, cancelReservation, current, currency, formatDay, makeDemo, makeSlots,
   finishPaymentDemo, readStored, receiptCsv, reserveDemo, startPaymentDemo, catalog, enrollMember, registerCounterPayment, roster, saveActivity, today, total
 } from './domain.js';
 import { activityFields, activeNotices, escapeHtml, external, icon, navLinks, pageHtml } from './ui.js';
@@ -131,6 +131,31 @@ function staffChange(value,remove) {
 }
 
 const actions = {
+  balances: () => download('saldos-demo.csv','text/csv;charset=utf-8',balancesCsv(state)),
+  'start-shift': () => modal('Abrir caja demo',
+    '<label class="field">Responsable de ejemplo<input name="operator" required maxlength="45" placeholder="Ej. Mostrador 1"></label>'+
+    '<label class="field">Fondo inicial en pesos<input name="float" type="number" required min="0" max="999999999" value="0"></label>',
+    (draft,member,values)=>{
+      openCounter(draft,values.get('operator'),Number(values.get('float')));
+      return 'Caja abierta.';
+    },'Abrir turno'),
+  'end-shift': () => {
+    const snapshot = counterTotals(state);
+    if (!snapshot) return notify('La caja ya está cerrada.');
+    modal('Arqueo de caja','<p>Efectivo esperado · '+currency(snapshot.expected)+'</p>'+
+      '<label class="field">Efectivo contado en pesos<input name="counted" type="number" min="0" required></label>'+
+      '<p id="difference" aria-live="polite"></p>'+
+      '<label class="field">Observación del cierre<input name="note" maxlength="180" placeholder="Obligatoria si hay diferencia"></label>',
+      (draft,member,values)=>{
+        closeCounter(draft,snapshot,Number(values.get('counted')),values.get('note'));
+        return 'Turno cerrado y guardado en el historial.';
+      },'Cerrar turno');
+    const counter = dialog.querySelector('[name=counted]');
+    counter.addEventListener('input',()=>{
+      dialog.querySelector('#difference').textContent = counter.value ? 'Diferencia · '+currency(Number(counter.value)-snapshot.expected) : '';
+    });
+  },
+
   counter: id => openMember(id,'admin/caja'),
   'open-receipt': value => {
     const [member,id] = value.split('/');
@@ -286,6 +311,7 @@ document.addEventListener('submit', async event => {
       const ids = values.getAll('charge');
       const items = current(state).charges.filter(charge=>ids.includes(charge.id));
       if (!items.length) return notify('Seleccioná al menos un cargo.');
+      const shiftId = state.shift.id;
       const method = values.get('method');
       const reference = values.get('reference').trim();
       if (!reference && method !== 'Efectivo') return notify('Ingresá una referencia ficticia para identificar el cobro.');
@@ -293,7 +319,7 @@ document.addEventListener('submit', async event => {
       modal('Confirmar cobro demo','<p>'+member.name+' · '+escapeHtml(method)+' '+escapeHtml(reference)+'</p>'+
         items.map(item=>'<p>'+escapeHtml(item.label)+' · '+currency(item.amount)+'</p>').join('')+
         '<strong>Total '+currency(total(items))+'</strong>',(draft,memberId)=>{
-          const receipt = registerCounterPayment(draft,memberId,ids,method,reference,total(items));
+          const receipt = registerCounterPayment(draft,memberId,ids,method,reference,total(items),shiftId);
           return {message:'Cobro registrado en Caja y Tesorería.',route:'comprobantes/'+receipt.id};
         },'Registrar cobro');
     }
@@ -351,6 +377,17 @@ document.addEventListener('submit', async event => {
     }
     notify(error.message);
   }
+});
+
+document.addEventListener('input',event=>{
+  if (!['find-member','find-status'].includes(event.target.id)) return;
+  const query = document.querySelector('#find-member').value;
+  const filter = document.querySelector('#find-status').value;
+  const cards = [...main.querySelectorAll('[data-search]')];
+  for (const card of cards) {
+    card.hidden = !matches(query,card.dataset.search) || !card.dataset.balance.includes(filter);
+  }
+  document.querySelector('#no-results').hidden = cards.some(card=>!card.hidden);
 });
 
 document.addEventListener('change', async event => {
