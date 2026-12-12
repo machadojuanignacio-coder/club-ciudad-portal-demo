@@ -2,6 +2,14 @@
 
 Primera versión funcional para navegador y como aplicación web instalable (PWA). Usa el escudo C.C.B.A. recortado del archivo compartido «Escudo C.C.B.A. y Muni360.png». El diseño toma de Muni360 el celeste claro, las superficies redondeadas y la navegación adaptada al dispositivo.
 
+## Carpeta de trabajo
+
+Abrí Gestion Muni en VS Code o Antigravity. El código del Portal de socios está en `public/` y la aplicación Club Ciudad Gestión para Windows se prepara en `desktop/`.
+
+- Windows 0.5.1. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
+- Portal de socios 0.5.1. Abrí `entregables/Web/Portal-Socios-0.5.1.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
+- Datos locales de Windows. Las copias del perfil están en `respaldos/`. Los entregables y las copias del perfil quedan fuera de Git.
+
 ## Abrir y probar
 
 Requiere Node.js 20 o superior. El proyecto funciona sin instalar paquetes.
