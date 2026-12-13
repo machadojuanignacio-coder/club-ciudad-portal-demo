@@ -6,8 +6,8 @@ Primera versión funcional para navegador y como aplicación web instalable (PWA
 
 Abrí Gestion Muni en VS Code o Antigravity. El código del Portal de socios está en `public/` y la aplicación Club Ciudad Gestión para Windows se prepara en `desktop/`.
 
-- Windows 0.8.1. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
-- Portal de socios 0.8.1. Abrí `entregables/Web/Portal-Socios-0.8.1.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
+- Windows 0.8.2. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
+- Portal de socios 0.8.2. Abrí `entregables/Web/Portal-Socios-0.8.2.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
 - Datos locales de Windows. Las copias del perfil están en `respaldos/`. Los entregables y las copias del perfil quedan fuera de Git.
 
 ## Abrir y probar
@@ -22,6 +22,15 @@ npm test
 Abrí <http://127.0.0.1:4173>. Para servirlo en un alojamiento estático, la raíz publicable es `public/`. La instalación y la caché offline requieren HTTPS o localhost. En computadoras y Android, usá la opción de instalación del navegador. En iPhone, usá Safari y «Agregar a inicio». La carcasa queda disponible sin conexión luego de una primera carga completa. El portal oficial requiere conexión.
 
 Para generar una versión de consulta que se abre como archivo HTML, ejecutá `node scripts/build-preview.mjs`. La instalación y el modo offline por caché se comprueban con la versión servida.
+
+## Novedades de 0.8.2
+
+- La revisión de padrón identifica filas incompletas y comillas mal cerradas en el CSV.
+- Si falla el guardado web, la importación queda disponible para reintentar y se informa el motivo.
+
+## Entrega de nuevas versiones
+
+Cada actualización se integra en `main`, se empaqueta como instalador firmado para Windows y se verifica en el Portal de socios publicado por GitHub Pages.
 
 ## Novedades de 0.8.1
 
