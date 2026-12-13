@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { catalog, current, enrollMember, joinWaitlist, leaveWaitlist, makeDemo, registry, roster, saveActivity, seatsLeft, shiftDay, waitlist } from '../public/domain.js';
 import { seedSampleRoster } from '../public/club.js';
 import {
-  GUEST_LIMIT, admitPass, approveApplication, attendanceSummary, buyTickets, checkPass, debtorsCsv, eventCatalog, eventTickets, guestToken,
-  inviteGuest, openRequest, rejectApplication, replyRequest, rosterCsv, saveAttendance, seedServiceSamples, servicesSummary, submitApplication, ticketToken
+  GUEST_LIMIT, admitPass, approveApplication, buyTickets, checkPass, debtorsCsv, eventCatalog, eventTickets, guestToken,
+  inviteGuest, openRequest, rejectApplication, replyRequest, rosterCsv, seedServiceSamples, servicesSummary, submitApplication, ticketToken
 } from '../public/servicios.js';
 import { activeNotices, backTarget, pageHtml } from '../public/ui.js';
 
@@ -26,16 +26,6 @@ test('la vacante liberada se ofrece al primero de la lista de espera', () => {
   assert.deepEqual(roster(state, 'tenis').map(person => person.id), ['leo']);
   assert.equal(waitlist(state, 'tenis').length, 0);
   assert.throws(() => leaveWaitlist(state, 'leo', 'tenis', day), /No figura/);
-});
-
-test('la asistencia se guarda por clase y calcula el porcentaje de cada socio', () => {
-  const state = makeDemo(day);
-  saveAttendance(state, 'tenis', shiftDay(day, -7), ['ana', 'leo']);
-  saveAttendance(state, 'tenis', shiftDay(day, -3), []);
-  const summary = attendanceSummary(state, 'tenis', day);
-  assert.equal(summary.sessions.length, 2);
-  assert.deepEqual(summary.people.map(item => [item.person.id, item.rate]), [['ana', 50]]);
-  assert.throws(() => saveAttendance(state, 'tenis', '2999-01-01', []), /hoy o anterior/);
 });
 
 test('una solicitud online se aprueba como socio nuevo o se rechaza con motivo', () => {
@@ -109,20 +99,36 @@ test('los ejemplos, los reportes y las pantallas nuevas funcionan con el padrón
   state.registry[0].name = '=HYPERLINK("x")';
   assert.match(rosterCsv(state), /"'=HYPERLINK/);
   for (const [page, id] of [['eventos', ''], ['invitados', ''], ['consultas', ''], ['asociarse', ''], ['admin', 'solicitudes'], ['admin', 'consultas/abierta'],
-    ['admin', 'asistencia'], ['admin', 'eventos'], ['admin', 'reportes'], ['comision', '']]) {
+    ['admin', 'eventos'], ['admin', 'reportes'], ['comision', '']]) {
     assert.ok(pageHtml(page, id, state, '', 'direccion').length > 200, page + '/' + id);
   }
   state.requests[0].text = '<img src=x onerror=alert(1)>';
   assert.doesNotMatch(pageHtml('admin', 'consultas', state, '', 'direccion'), /<img src=x/);
 });
 
-test('las pantallas internas tienen un destino para volver', () => {
+test('todas las pantallas que no son portada tienen un destino para volver', () => {
   assert.equal(backTarget('comprobantes', 'DEMO-1'), 'comprobantes');
   assert.equal(backTarget('beneficios'), 'carnet');
   assert.equal(backTarget('invitados'), 'carnet');
   assert.equal(backTarget('comprobantes'), 'cuenta');
+  assert.equal(backTarget('libredeuda'), 'cuenta');
+  for (const page of ['cuenta', 'carnet', 'turnos', 'actividades', 'eventos', 'noticias', 'consultas', 'asociarse', 'perfil', 'avisos', 'familia', 'buscar']) {
+    assert.equal(backTarget(page), 'inicio', page);
+  }
   assert.equal(backTarget('inicio'), '');
+  for (const id of ['', 'cobranza', 'cobranza/e2', 'solicitudes', 'consultas/abierta', 'comunicados', 'ingreso', 'actividades', 'eventos', 'reportes', 'auditoria']) {
+    assert.equal(backTarget('admin', id), 'admin/panel', 'admin/' + id);
+  }
+  assert.equal(backTarget('admin', 'panel'), '');
+  assert.equal(backTarget('admin', 'turno'), '');
+  assert.equal(backTarget('admin', 'caja'), 'admin/turno');
+  assert.equal(backTarget('admin', 'recibos'), 'admin/turno');
+  assert.equal(backTarget('admin', 'importar'), 'admin');
+  assert.equal(backTarget('tesoreria'), '');
+  for (const id of ['conciliar', 'cuotas', 'cierres', 'debitos', 'ajustes', 'egresos']) assert.equal(backTarget('tesoreria', id), 'tesoreria', id);
   assert.equal(backTarget('tesoreria', '7'), 'tesoreria/cierres');
+  assert.equal(backTarget('comision'), '');
+  assert.equal(backTarget('comision', 'resultado'), 'comision');
 });
 
 test('el padrón en lista filtra en memoria y muestra de a 50 socios', async () => {

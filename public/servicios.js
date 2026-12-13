@@ -4,7 +4,7 @@ import {
 } from './domain.js';
 import { fitness, holder } from './records.js';
 
-/* 0.7.0 · Servicios al socio: asistencia, altas online, invitados, eventos,
+/* 0.7.0 · Servicios al socio: altas online, invitados, eventos,
    consultas y reportes. Todo con datos ficticios y guardado en el estado local. */
 
 const isoDay = value => /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value) &&
@@ -19,42 +19,6 @@ function notifyMember(state, memberId, notice) {
   if (!account) return;
   (account.inbox ??= []).unshift({at: nowStamp(), kind: 'cuenta', ...notice});
   account.inbox = account.inbox.slice(0, 80);
-}
-
-/* Asistencia ---------------------------------------------------------------- */
-
-export function saveAttendance(state, id, day, present) {
-  const activity = catalog(state).find(item => item.id === id);
-  if (!activity) throw new Error('Actividad no disponible.');
-  if (!isoDay(day) || day > today()) throw new Error('Elegí una fecha de hoy o anterior.');
-  const enrolled = new Set(roster(state, id).map(person => person.id));
-  const marked = [...new Set(present)].filter(memberId => enrolled.has(memberId));
-  state.attendance ??= {};
-  (state.attendance[id] ??= {})[day] = marked;
-  return {present: marked.length, total: enrolled.size, title: activity.title};
-}
-
-export function attendanceSessions(state, id, day = today(), span = 30) {
-  const from = shiftDay(day, -span);
-  return Object.keys(state.attendance?.[id] || {}).filter(date => date > from && date <= day).sort();
-}
-
-export function attendanceSummary(state, id, day = today(), span = 30) {
-  const sessions = attendanceSessions(state, id, day, span);
-  const log = state.attendance?.[id] || {};
-  const people = roster(state, id).map(person => {
-    const present = sessions.filter(date => log[date].includes(person.id)).length;
-    return {person, present, sessions: sessions.length, rate: sessions.length ? Math.round(present * 100 / sessions.length) : null};
-  });
-  const marks = sessions.reduce((sum, date) => sum + log[date].length, 0);
-  const possible = sessions.reduce((sum) => sum + Math.max(1, roster(state, id).length), 0);
-  return {sessions, people, average: sessions.length ? Math.round(marks * 100 / possible) : null};
-}
-
-export function memberAttendance(state, memberId, id, day = today()) {
-  const sessions = attendanceSessions(state, id, day);
-  const log = state.attendance?.[id] || {};
-  return {present: sessions.filter(date => log[date].includes(memberId)).length, sessions: sessions.length};
 }
 
 /* Solicitudes de alta online ------------------------------------------------ */
@@ -335,12 +299,6 @@ export function accessCsv(state) {
     (state.accessLog || []).map(item => [item.at, item.kind || 'socio', item.name, item.number, item.result, item.actor || '']));
 }
 
-export function attendanceCsv(state, day = today()) {
-  const rows = catalog(state).flatMap(activity => attendanceSummary(state, activity.id, day).people
-    .map(item => [activity.title, item.person.number, item.person.name, item.present, item.sessions, item.rate ?? '']));
-  return csv(['Actividad', 'Socio', 'Nombre', 'Presentes', 'Clases', 'Asistencia %'], rows);
-}
-
 export function ticketsCsv(state) {
   const rows = eventCatalog(state).flatMap(event => eventTickets(state, event.id)
     .map(ticket => [event.title, event.date, ticket.id, ticket.kind, ticket.name, ticket.buyer.number, ticket.used ? 'Ingresó' : 'Pendiente']));
@@ -360,20 +318,6 @@ export function seedServiceSamples(state, day = today()) {
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const people = registry(state).filter(person => person.active);
   const activities = catalog(state);
-  // Asistencia de las últimas 4 semanas: dos clases por semana y actividad.
-  for (const activity of activities) {
-    const enrolled = roster(state, activity.id);
-    if (!enrolled.length) continue;
-    const usual = new Map(enrolled.map(person => [person.id, .55 + rand() * .4]));
-    for (let week = 4; week >= 1; week--) {
-      for (const offset of [0, 3]) {
-        const date = shiftDay(day, -(week * 7) + offset + 1);
-        if (date > day) continue;
-        state.attendance ??= {};
-        (state.attendance[activity.id] ??= {})[date] = enrolled.filter(person => rand() < usual.get(person.id)).map(person => person.id);
-      }
-    }
-  }
   // Una actividad completa con lista de espera.
   const busiest = activities.map(item => ({item, count: roster(state, item.id).length})).sort((a, b) => b.count - a.count)[0];
   if (busiest?.count) {
@@ -429,13 +373,12 @@ export function servicesSummary(state, day = today()) {
   const sold = upcoming.reduce((sum, event) => sum + eventTickets(state, event.id).length, 0);
   const revenue = registry(state).flatMap(person => current(state, person.id).charges.concat(current(state, person.id).receipts.flatMap(item => item.items)))
     .filter(item => String(item.id || '').startsWith('evento-')).reduce((sum, item) => sum + item.amount, 0);
-  const rates = catalog(state).map(activity => attendanceSummary(state, activity.id, day).average).filter(value => value !== null);
   const guests = registry(state).flatMap(person => current(state, person.id).guests || []).filter(pass => pass.date.startsWith(month) && !pass.cancelled).length;
   return {
     pendingApplications: (state.applications || []).filter(item => item.status === 'pendiente').length,
     requests: requestStats(state), sold, revenue, upcoming: upcoming.length, guests,
-    attendance: rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null,
-    waiting: catalog(state).reduce((sum, activity) => sum + waitlist(state, activity.id).length, 0)
+    waiting: catalog(state).reduce((sum, activity) => sum + waitlist(state, activity.id).length, 0),
+    debit: registry(state).filter(person => person.active && current(state, person.id).debit).length
   };
 }
 

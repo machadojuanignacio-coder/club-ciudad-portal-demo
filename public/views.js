@@ -4,10 +4,10 @@ import {matches} from './domain.js';
 export function setupViews(people=()=>[],openPerson=()=>{}){
   const catalog=[
     ['Socio',['inicio','Inicio','inicio'],['familia','Mi familia','perfil'],['cuenta','Mi cuenta','cuenta'],['carnet','Mi carné','carnet'],['pagos','Pagos','debito'],['comprobantes','Comprobantes','comprobantes'],['actividades','Actividades','actividades'],['inscripciones','Inscripciones','turnos'],['turnos','Turnos','turnos'],['eventos','Eventos','eventos'],['invitados','Invitados','invitados'],['beneficios','Beneficios','beneficios'],['noticias','Noticias','noticias'],['consultas','Consultas','consultas'],['asociarse','Hacete socio','asociarse'],['perfil','Mi perfil','perfil'],['avisos','Avisos','avisos']],
-    ['Administración',['admin/panel','Resumen','inicio'],['admin','Socios','perfil'],['admin/solicitudes','Solicitudes','solicitudes'],['admin/consultas','Consultas','consultas'],['admin/comunicados','Comunicados','comunicados'],['admin/ingreso','Control de ingreso','ingreso'],['admin/actividades','Actividades','actividades'],['admin/asistencia','Asistencia','asistencia'],['admin/eventos','Eventos','eventos'],['admin/reportes','Reportes','reportes'],['admin/auditoria','Auditoría','comprobantes']],
+    ['Administración',['admin/panel','Resumen','inicio'],['admin','Socios','perfil'],['admin/cobranza','Cobranza','cobranza'],['admin/solicitudes','Solicitudes','solicitudes'],['admin/consultas','Consultas','consultas'],['admin/comunicados','Comunicados','comunicados'],['admin/ingreso','Control de ingreso','ingreso'],['admin/actividades','Actividades','actividades'],['admin/eventos','Eventos','eventos'],['admin/reportes','Reportes','reportes'],['admin/auditoria','Auditoría','comprobantes']],
     ['Caja',['admin/turno','Turno y arqueo','turnos'],['admin/caja','Cobrar','cuenta'],['admin/recibos','Cobros','comprobantes']],
-    ['Tesorería',['tesoreria','Resumen','inicio'],['tesoreria/conciliar','Conciliación','cuenta'],['tesoreria/cuotas','Cuotas','debito'],['tesoreria/cierres','Cierres','comprobantes']],
-    ['Comisión',['comision','Indicadores','inicio'],['comision/categorias','Categorías','perfil'],['comision/proyeccion','Proyección','turnos'],['comision/saldos','Saldos','cuenta'],['comision/deportes','Deportes','actividades']]
+    ['Tesorería',['tesoreria','Resumen','inicio'],['tesoreria/conciliar','Conciliación','cuenta'],['tesoreria/cuotas','Cuotas','turnos'],['tesoreria/debitos','Débitos automáticos','debito'],['tesoreria/ajustes','Ajustes y recargos','ajustes'],['tesoreria/egresos','Egresos','egresos'],['tesoreria/cierres','Cierres','comprobantes']],
+    ['Comisión',['comision','Indicadores','inicio'],['comision/resultado','Resultado','resultado'],['comision/categorias','Categorías','perfil'],['comision/proyeccion','Proyección','turnos'],['comision/saldos','Saldos','cuenta'],['comision/deportes','Deportes','actividades']]
   ];
   const find=s=>document.querySelector(s);
   const root=document.documentElement, rail=find('.rail'), compact=matchMedia('(max-width:850px)');
@@ -66,10 +66,10 @@ export function setupViews(people=()=>[],openPerson=()=>{}){
     let active=path;
     if(page==='tesoreria'&&detail&&!catalog[3].slice(1).some(([key])=>key===path))active='tesoreria/cierres';
     if(page==='admin'&&detail&&!catalog[1].slice(1).concat(catalog[2].slice(1)).some(([key])=>key===path)){
-      active=detail==='recibos'?'admin/recibos':['consultas','asistencia','eventos'].includes(detail)?'admin/'+detail:'admin';
+      active=detail==='recibos'?'admin/recibos':['consultas','eventos','cobranza'].includes(detail)?'admin/'+detail:'admin';
     }
     if(page==='comision'&&detail&&!catalog[4].slice(1).some(([key])=>key===path))active='comision';
-    if(!['admin','tesoreria','comision'].includes(page))active=({buscar:'inicio',debito:'cuenta',contenido:'inicio'}[page]||page);
+    if(!['admin','tesoreria','comision'].includes(page))active=({buscar:'inicio',debito:'cuenta',libredeuda:'cuenta',contenido:'inicio'}[page]||page);
     const index=Math.max(0,catalog.findIndex(row=>row.slice(1).some(([key])=>key===active)));
     const [title,...links]=catalog[index];
     picker.value=String(index);

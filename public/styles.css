@@ -390,3 +390,55 @@ html.workbench .content{width:100%;max-width:1320px;margin-inline:auto}
 .m-more{justify-content:center;margin-top:12px}
 @media(max-width:900px){.m-head{display:none}.m-main{grid-template-columns:32px 38px minmax(0,1fr) auto;row-gap:6px}.m-flags{grid-column:3/5;grid-row:2}.m-actions{grid-column:1/5;justify-content:flex-start;padding-left:82px}.m-detail{padding:4px 14px 14px}.m-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.directory-tools{grid-template-columns:1fr 1fr}.directory-tools input{grid-column:1/3}}
 @media(max-width:450px){.m-actions{padding-left:0}.m-activity{flex-direction:column;align-items:flex-start}}
+
+/* 0.8.0 · Cuadros plegables en las vistas de gestión */
+.panel h2:has(> .panel-toggle){margin:0}
+.panel-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0;padding:2px 0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.panel-toggle:focus-visible{outline:3px solid #9fd0ef;outline-offset:3px}
+.panel-toggle svg{flex:none;width:22px;height:22px;padding:3px;border-radius:7px;background:var(--pale);color:var(--brand-dark);transition:transform .18s ease}
+.panel-toggle:hover svg{background:#d9ecf8}
+.panel.collapsed .panel-toggle svg{transform:rotate(-90deg)}
+.panel-body{margin-top:13px}
+.panel.collapsed{padding-block:14px}
+@media(prefers-reduced-motion:reduce){.panel-toggle svg{transition:none}}
+@media print{.panel-body[hidden]{display:block!important}.panel-toggle svg{display:none}}
+.panel-body>p{color:var(--sub);margin:10px 0}.panel-body>p:first-child{margin-top:0}.panel-body>p+.actions{margin-top:11px}
+
+/* 0.8.0 · Cobranza, tesorería, resultado, libre deuda e importación */
+.figures.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1050px){.figures.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.figures.four{grid-template-columns:1fr}}
+.figures :is(a,div) small+strong+small{font-size:12px;opacity:.85}
+.debtors{display:grid;gap:10px}
+.debtor{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:8px}
+.debtor-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.4fr) auto;gap:12px;align-items:center}
+.debtor-name strong{display:block;overflow-wrap:anywhere}
+.debtor-name small,.debtor-last{color:var(--sub);font-size:13px}
+.debtor-flags{display:flex;flex-wrap:wrap;gap:6px}
+.debtor-last{margin:0}
+.debtor .actions .button{min-height:36px;padding:6px 11px;font-size:13px}
+@media(max-width:760px){.debtor-main{grid-template-columns:minmax(0,1fr) auto}.debtor-flags{grid-column:1/-1;order:3}}
+.subhead{font-size:15px;margin:18px 0 8px;letter-spacing:-.01em}
+.data-wrap{overflow-x:auto;margin:8px 0;-webkit-overflow-scrolling:touch}
+.data-table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.data-table th{text-align:left;font-size:12px;color:var(--sub);font-weight:700;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.data-table td{padding:8px;border-bottom:1px solid #edf2f6;vertical-align:top}
+.data-table td small{display:block;color:var(--sub);font-size:12px}
+.data-table .num{text-align:right;white-space:nowrap}
+.data-table tbody tr:last-child td{border-bottom:0}
+@media(max-width:520px){.data-table{font-size:13px}.data-table th,.data-table td{padding:6px 5px}}
+.negative{color:#a23a2c;font-weight:700}.positive{color:#176044;font-weight:700}
+.credit{color:#176044}
+.plan-bar.wide{grid-template-columns:minmax(0,1.4fr) minmax(60px,1fr) 12ch;margin:12px 0;font-size:14px}
+.plan-bar.wide strong{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.check-list{display:grid;gap:6px;max-height:46vh;overflow:auto;margin:10px 0}
+.certificate{background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px 30px;display:grid;gap:16px;box-shadow:var(--shadow);position:relative}
+.certificate header{display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:2px solid var(--brand)}
+.certificate header img{width:44px;height:58px}
+.certificate header strong{display:block;font-size:19px;letter-spacing:-.02em}
+.certificate header small{color:var(--sub);text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:700}
+.certificate>p{font-size:17px;line-height:1.6}
+.certificate footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:14px;color:var(--sub);border-top:1px solid var(--line);padding-top:12px}
+.certificate footer strong{color:var(--ink);letter-spacing:.04em}
+.certificate-demo{font-size:12px!important;color:#7d2b25;text-align:center}
+@media print{.certificate{border:1px solid #999;box-shadow:none}.back-link,.page-heading .button{display:none}}

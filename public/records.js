@@ -89,9 +89,15 @@ export const capabilities = {
   'ledger-csv': 'Exportar libro',
   applications: 'Solicitudes de alta',
   requests: 'Responder consultas',
-  attendance: 'Tomar asistencia',
   events: 'Gestionar eventos',
-  reports: 'Exportar reportes'
+  reports: 'Exportar reportes',
+  collections: 'Gestionar cobranza',
+  suspend: 'Suspender ingreso',
+  'late-fees': 'Recargos por mora',
+  adjust: 'Ajustes de cuenta',
+  debits: 'Débitos automáticos',
+  expenses: 'Registrar egresos',
+  import: 'Importar padrón'
 };
 
 export function authorize(role, key) {

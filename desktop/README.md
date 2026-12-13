@@ -1,6 +1,6 @@
-# Club Ciudad Gestión 0.7.0 · Demo para Windows x64
+# Club Ciudad Gestión 0.8.0 · Demo para Windows x64
 
-La compilación local 0.7.0 está en `entregables/Windows/` desde la raíz del proyecto. Incluye el instalador, el certificado público, el manifiesto firmado y `Verificar-Piloto.ps1` firmado. Revisá `FIRMA.md` y validá la huella del certificado y el verificador por un canal independiente antes de ejecutar. No instala certificados de confianza; Windows puede mostrar avisos. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
+La compilación local 0.8.0 está en `entregables/Windows/` desde la raíz del proyecto. Incluye el instalador, el certificado público, el manifiesto firmado y `Verificar-Piloto.ps1` firmado. Revisá `FIRMA.md` y validá la huella del certificado y el verificador por un canal independiente antes de ejecutar. No instala certificados de confianza; Windows puede mostrar avisos. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
 
 ## Selector de vista
 
@@ -15,8 +15,9 @@ Arriba a la derecha elegí Socio, Administración, Caja, Tesorería o Comisión.
 5. En Cuenta, Simular plan de pago reparte todos los cargos disponibles en 2 a 12 cuotas sin interés. El primer vencimiento es editable. El resto respeta el día elegido o el último día del mes. Confirmar reemplaza los cargos, conserva sus referencias y excluye planes anteriores y órdenes en curso. No hay reversión automática.
 6. En Tesorería revisá la liquidación mensual por grupo antes de emitir para todo el padrón activo. Con Ctrl+4 abrí caja y con Ctrl+5 practicá un cobro. No se mueve dinero real.
 7. En Resumen, Dirección puede abrir Empleados, crear un perfil ficticio, marcar operaciones y deshabilitarlo. Seleccionalo en Perfil de prueba. El selector y los permisos simulan puestos de trabajo, sin autenticación real.
-8. En Resumen, Dirección puede elegir Cargar padrón de ejemplo. Se suman 36 socios ficticios con 6 meses de pagos y deudas. Después probá Comunicados, Control de ingreso (escribí DEMO-2004 o leé un carné) y Comisión.
+8. En Resumen, Dirección puede elegir Cargar padrón de ejemplo. Se suman 36 socios ficticios con 6 meses de pagos y deudas, más ejemplos de servicios, egresos y gestiones de cobranza. Después probá Comunicados, Control de ingreso (escribí DEMO-2004 o leé un carné) y Comisión.
 9. En Familia, Dirección puede abrir Vista web local. Durante diez minutos el navegador de la misma PC consulta los saldos y últimos cinco recibos de ese grupo cada diez segundos. Otra vista reemplaza la anterior. Recargar requiere abrirla de nuevo. Cerrá la pestaña al terminar.
+10. En Administración, Cobranza registrá una gestión o una promesa de pago. En Tesorería probá Ajustes y recargos, Débitos automáticos y Egresos. En Comisión, Resultado compara lo cobrado con los egresos. En la ficha, la pestaña Cuenta suma Ajustar cuenta, Registrar gestión de cobro y Libre deuda. Los cuadros se pliegan con la flecha de su título.
 
 ## Datos y límites
 

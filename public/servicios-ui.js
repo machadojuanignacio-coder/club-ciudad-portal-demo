@@ -1,9 +1,9 @@
 import { action, card, empty, escapeHtml, heading, link, list, row, status } from './ui.js';
-import { catalog, categories, current, currency, formatDay, permitted, registry, roster, shiftDay, today, waitlist } from './domain.js';
+import { catalog, categories, current, currency, formatDay, permitted, registry, shiftDay, today, waitlist } from './domain.js';
 import { holder } from './records.js';
 import { qrSvg } from './club.js';
 import {
-  GUEST_LIMIT, attendanceSummary, eventCatalog, eventTickets, familyGuests, guestToken, guestsLeft, requestTopics,
+  GUEST_LIMIT, eventCatalog, eventTickets, familyGuests, guestToken, guestsLeft, requestTopics,
   servicesSummary, ticketToken
 } from './servicios.js';
 
@@ -109,7 +109,7 @@ export function applicationPage(state) {
       '<p class="muted">Usá solo datos de ejemplo: es una demostración.</p><button class="button primary">Enviar solicitud</button></form>')+'</div>';
 }
 
-/* Actividades · lista de espera y asistencia del socio ------------------------- */
+/* Actividades · lista de espera del socio ------------------------------------ */
 
 export function waitlistControls(state, item) {
   const entries = waitlist(state, item.id);
@@ -157,35 +157,6 @@ export function requestsAdminPage(state, role, filter = '') {
     (items.length ? '<div class="stack">'+items.map(item => requestThread(state, item, true)).join('')+'</div>' : empty('No hay consultas en esta bandeja.'));
 }
 
-/* Administración · Asistencia ------------------------------------------------- */
-
-export function attendanceAdminPage(state, role, id = '') {
-  const activities = catalog(state);
-  const [chosenId, chosenDay] = id.split('/');
-  const activity = activities.find(item => item.id === chosenId) || activities[0];
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(chosenDay || '') && chosenDay <= today() ? chosenDay : today();
-  if (!activity) return heading('Asistencia', 'Todavía no hay actividades cargadas.');
-  const people = roster(state, activity.id);
-  const marked = state.attendance?.[activity.id]?.[day];
-  const summary = attendanceSummary(state, activity.id);
-  const allowed = permitted(role, 'attendance');
-  const picker = '<div class="member-tools">'+svField('Actividad', '<select id="att-activity">'+activities.map(item => svOption(item.id, item.title, item.id === activity.id)).join('')+'</select>')+
-    svField('Fecha de la clase', '<input type="date" id="att-date" max="'+today()+'" value="'+day+'">')+'</div>';
-  const sheet = people.length ? '<form id="attendance-form" data-activity="'+escapeHtml(activity.id)+'" data-day="'+day+'">'+
-    '<div class="section-actions"><button type="button" class="button quiet" data-action="att-all">Marcar todos</button>'+(marked ? status('Guardada · '+marked.length+' de '+people.length, 'green') : status('Sin tomar'))+'</div>'+
-    people.map(person => '<label class="item check"><input type="checkbox" name="present" value="'+escapeHtml(person.id)+'" '+(marked ? (marked.includes(person.id) ? 'checked' : '') : '')+' '+(allowed ? '' : 'disabled')+'>'+
-      '<span class="item-label"><strong>'+escapeHtml(person.name)+'</strong><small>'+escapeHtml(person.number)+'</small></span></label>').join('')+
-    '<button class="button primary" '+(allowed ? '' : 'disabled')+'>Guardar asistencia</button></form>' : empty('No hay inscriptos en esta actividad.');
-  const ranking = summary.people.slice().sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
-  return heading('Asistencia', 'Planilla de presentes por clase. Pensada para que cada profe la complete desde el celular.')+picker+
-    '<div class="grid split"><section class="panel"><h2>'+escapeHtml(activity.title)+' · '+formatDay(day)+'</h2><p class="muted">'+escapeHtml(activity.schedule)+'</p>'+sheet+'</section>'+
-    '<div class="stack"><div class="figures access-stats"><div><small>Clases en 30 días</small><strong>'+summary.sessions.length+'</strong></div>'+
-    '<div><small>Asistencia promedio</small><strong>'+(summary.average === null ? '—' : summary.average+'%')+'</strong></div></div>'+
-    card('Seguimiento individual', ranking.length && summary.sessions.length ? list(ranking.map(item => row(escapeHtml(item.person.name), item.present+' de '+item.sessions+' clases',
-      status(item.rate+'%', item.rate >= 75 ? 'green' : item.rate >= 50 ? 'amber' : 'red'))).join(''))+'<p class="muted">Los que menos vienen aparecen primero, para hacerles seguimiento.</p>' : empty('Todavía no hay clases registradas.'))+
-    '<div class="actions">'+action('report', 'Exportar asistencia CSV', 'asistencia')+'</div></div></div>';
-}
-
 /* Administración · Eventos ---------------------------------------------------- */
 
 export function eventsAdminPage(state, role) {
@@ -226,7 +197,6 @@ export function eventFields(event) {
 export const reportList = [
   ['padron', 'Padrón completo', 'Número, categoría, estado, titular, apto médico, saldo y actividades.'],
   ['morosos', 'Morosos con antigüedad', 'Deuda vencida, vencimiento más antiguo, días de atraso y correo.'],
-  ['asistencia', 'Asistencia por actividad', 'Presentes y porcentaje de los últimos 30 días.'],
   ['accesos', 'Control de ingreso', 'Últimas 300 lecturas de carnés, pases y entradas.'],
   ['entradas', 'Entradas de eventos', 'Listado por evento con tipo e ingreso.'],
   ['solicitudes', 'Solicitudes de alta', 'Pendientes, aprobadas y rechazadas con motivo.']
@@ -248,7 +218,7 @@ export function servicesBoard(state) {
   return card('Servicios al socio', '<div class="mini-figures">'+
     figure('Solicitudes de alta', data.pendingApplications, 'admin/solicitudes', 'pendientes de revisar')+
     figure('Consultas abiertas', data.requests.open, 'admin/consultas/abierta', data.requests.responseHours === null ? 'sin respuestas todavía' : 'respuesta promedio '+data.requests.responseHours+' h')+
-    figure('Asistencia promedio', data.attendance === null ? '—' : data.attendance+'%', 'admin/asistencia', 'últimos 30 días')+
+    figure('Débito automático', data.debit, 'tesoreria/debitos', 'socios adheridos')+
     figure('Entradas vendidas', data.sold, 'admin/eventos', svPlural(data.upcoming, 'evento próximo', 'eventos próximos'))+
     figure('En listas de espera', data.waiting, 'admin/actividades', 'esperando vacante')+
     figure('Invitados del mes', data.guests, 'admin/ingreso', 'pases emitidos')+'</div>');

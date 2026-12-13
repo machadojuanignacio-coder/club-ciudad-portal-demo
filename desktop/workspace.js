@@ -19,7 +19,8 @@ const tag = (label,style) => '<span class="flag '+style+'">'+label+'</span>';
 const stateLabel = person => person.overdue ? tag('Vencido','late') : person.balance ? tag('Pendiente','due') : tag('Al día','ok');
 const groups = ['Resumen','Cuenta','Pagos','Actividades','Familia','Datos','Legajo','Historial'];
 function action(key,id,label,role,primary=false) {
-  const disabled = ['person','staff-add','staff-charge','staff-remove','record','plan','gate','team','balances'].includes(key) && !permitted(role,key);
+  const right = {'collection-log':'collections'}[key] || key;
+  const disabled = ['person','staff-add','staff-charge','staff-remove','record','plan','gate','team','balances','adjust','collections'].includes(right) && !permitted(role,right);
   return '<button type="button" class="button '+(primary?'primary':'secondary')+'" data-action="'+key+'" data-value="'+esc(id)+'" '+
     (disabled?'disabled title="Sin permiso para este perfil"':'')+'>'+label+'</button>';
 }
@@ -60,6 +61,13 @@ function detail(person,state,role) {
     if (!body) body = '<p>Cuenta al día. Sin cargos pendientes.</p>';
     if(permitted(role,'plan')&&total(eligible(account))>=2)body+=action('plan',person.id,'Simular plan de pago',role);
     for(const plan of account.plans||[])body+=line('Plan · '+date(plan.created),plan.source.map(x=>x.label).join(' · '),plan.installments.length+' cuotas · '+amount(total(plan.source)));
+    body+='<div class="actions file-actions">'+action('adjust',person.id,'Ajustar cuenta',role)+(person.overdue?action('collection-log',person.id,'Registrar gestión de cobro',role):'')+
+      action('free-debt',person.id,'Libre deuda',role)+'</div>';
+    const followUps=(account.collections||[]).slice(0,5);
+    if(followUps.length)body+=caption('Gestiones de cobranza')+followUps.map(item=>line(item.channel+' · '+item.result,date(item.day)+' · '+(item.by||'')+(item.note?' · '+item.note:''),
+      item.promise?'<span>Promesa '+date(item.promise.date)+' · '+amount(item.promise.amount)+'</span>':'')).join('');
+    const changes=(account.adjustments||[]).slice(0,5);
+    if(changes.length)body+=caption('Ajustes de cuenta')+changes.map(item=>line(item.label,date(item.day)+' · '+item.reason+' · '+(item.by||''),'<b>'+amount(item.amount)+'</b>')).join('');
   } else if (tab==='Pagos') {
     body = paymentOrders(account).filter(item=>item.status!=='approved').map(item=>
       line(item.id,date(item.date)+' · '+({pending:'En proceso',cancelled:'Cancelado',rejected:'Rechazado'}[item.status]||item.status),amount(total(item.items)))).join('')+
@@ -75,6 +83,7 @@ function detail(person,state,role) {
     if(tab==='Legajo'){
       const result=gate(state,person);
       body=line('Ingreso deportivo · simulación',result,permitted(role,'gate')?action('gate',person.id,'Controlar ingreso',role,true):'')+
+        (account.blocked?line('Ingreso suspendido',account.blockReason||'Bloqueo administrativo'):'')+
         line('Documentación',account.docs?'Verificada':'Pendiente',esc(account.doc||'Sin referencia'))+
         line('Apto · '+fitness(account),date(account.fit),permitted(role,'record')?action('record',person.id,'Editar legajo',role):'')+
         (permitted(role,'record')?caption('Observaciones internas')+(account.notes||[]).map(n=>line(n.text,n.actor+' · '+date(n.day))).join(''):'')+

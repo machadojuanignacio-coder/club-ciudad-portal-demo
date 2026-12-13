@@ -97,7 +97,7 @@ async function verifyViews(win) {
       await require('./verify.cjs')(win,home);
       await win.webContents.executeJavaScript(`(async()=>{
         const q=s=>document.querySelector(s);
-        for(const [key,path,count] of [[2,'admin/turno',3],[3,'tesoreria',4],[4,'comision',5],[0,'inicio',17],[1,'admin/panel',11]]){
+        for(const [key,path,count] of [[2,'admin/turno',3],[3,'tesoreria',7],[4,'comision',6],[0,'inicio',17],[1,'admin/panel',11]]){
           const picker=q('#workspace-view');
           picker.value=String(key);picker.dispatchEvent(new Event('change'));
           await new Promise(r=>setTimeout(r,100));

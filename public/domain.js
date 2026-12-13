@@ -359,6 +359,10 @@ export function balancesCsv(state) {
 }
 
 export const categories = {General:24500,Juvenil:14500,Infantil:9500};
+/* Próximo número de socio libre: sigue al más alto, aunque haya importaciones o padrones de ejemplo */
+export function nextMemberNumber(people) {
+  return people.reduce((top,person)=>Math.max(top,Number(/^DEMO-(\d+)$/.exec(person.number)?.[1] || 0)),1041+people.length)+1;
+}
 export function registry(state) {
   return state.registry ?? members.map(member=>({...member,plan:member.id==='ana'?'General':'Juvenil',discount:0,active:true}));
 }
@@ -376,7 +380,7 @@ export function savePerson(state,values,previous) {
     throw new Error('Los titulares y las altas nuevas deben estar activos.');
   }
   const person = {id:existing?.id || referenceId('socio-'),name,plan:values.plan,category:values.plan,
-    number:existing?.number || 'DEMO-'+(1042+people.length),discount,active};
+    number:existing?.number || 'DEMO-'+nextMemberNumber(people),discount,active};
   if (existing) {
     if (!active && existing.active) {
       const account = current(state,person.id);
@@ -398,8 +402,7 @@ export const employees = {
   secretaria:'Secretaría · Martín',
   caja:'Caja · Valentina',
   tesoreria:'Tesorería · Pablo',
-  consulta:'Consulta · Elena',
-  profe:'Profesora · Lucía'
+  consulta:'Consulta · Elena'
 };
 export function configureStaff(state) {
   for (const key of Object.keys(employees)) if (key.startsWith('emp-')) { delete employees[key]; delete rights[key]; }
@@ -411,11 +414,10 @@ export function configureStaff(state) {
   }
 }
 const rights = {
-  secretaria:['notice','record','gate','person','edit-activity','staff-add','staff-remove','staff-charge','applications','requests','attendance','events','reports'],
+  secretaria:['notice','record','gate','person','edit-activity','staff-add','staff-remove','staff-charge','applications','requests','events','reports','collections'],
   caja:['start-shift','end-shift','counter-payment'],
-  tesoreria:['plan','review','close-batch','issue-dues','ledger-csv','balances','reports'],
-  consulta:[],
-  profe:['attendance','gate']
+  tesoreria:['plan','review','close-batch','issue-dues','ledger-csv','balances','reports','collections','late-fees','adjust','debits','expenses'],
+  consulta:[]
 };
 export function permitted(role,operation) {
   return role==='direccion' || rights[role]?.includes(operation) === true;

@@ -39,6 +39,7 @@ export function extraActions(get,modal,notify){
           if(doc&&registry(d).some(p=>p.id!==id&&current(d,p.id).doc===doc))throw Error('Documento ya registrado.');
           const before={fit:b.fit,docs:b.docs,blocked:b.blocked,doc:b.doc,photo:b.photo};
           Object.assign(b,{doc,fit:v.get('fit'),docs:v.has('docs'),blocked:v.has('blocked'),photo:v.has('remove')?'':photo});
+          if(!b.blocked)delete b.blockReason;
           const note=v.get('note').trim();
           if(note)(b.notes??=[]).unshift({text:note,actor:employees[actor]||actor,day:today()});
           return 'Legajo · '+fitness(b)+' · '+(b.blocked?'Bloqueado':'Sin bloqueo')+(note?' · Nota agregada':'')+(before.fit!==b.fit?' · Apto actualizado':'');

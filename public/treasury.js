@@ -13,7 +13,7 @@ export function openLedger(state) {
       const shiftId = receipt.counter?.shiftId;
       const shiftOpen = Boolean(shiftId && state.shift?.id === shiftId);
       return {key, member:member.name, receipt:receipt.id, date:receipt.date, gross,
-        origin:receipt.counter ? 'Caja' : 'Online', shiftId, shiftOpen,
+        origin:receipt.counter ? 'Caja' : receipt.debit ? 'Débito' : 'Online', shiftId, shiftOpen,
         method:receipt.counter?.method,reference:receipt.counter?.reference,
         fee:review?.fee, net:review?.net, difference,
         status:!review ? 'Sin revisar' : difference === 0 ? 'Conciliado' : 'Diferencia'};

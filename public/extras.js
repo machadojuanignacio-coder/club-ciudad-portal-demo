@@ -212,8 +212,8 @@ export function boardCharts(state) {
 
 export function seedCallout(state, role) {
   if (!permitted(role, 'seed-roster')) return '';
-  if (state.sampleRoster && !state.sampleServices) {
-    return '<section class="panel seed-callout"><div><h2>Sumar ejemplos de los nuevos servicios</h2><p>Asistencia de las últimas semanas, una actividad con lista de espera, solicitudes de alta, consultas de socios y entradas vendidas.</p></div>'+
+  if (state.sampleRoster && (!state.sampleServices || !state.sampleAdmin)) {
+    return '<section class="panel seed-callout"><div><h2>Sumar ejemplos de servicios y gestión</h2><p>Una actividad con lista de espera, solicitudes de alta, consultas, entradas vendidas, egresos de seis meses y gestiones de cobranza.</p></div>'+
       action('seed-services', 'Cargar ejemplos', '', 'primary')+'</section>';
   }
   if (state.sampleRoster) return '';
