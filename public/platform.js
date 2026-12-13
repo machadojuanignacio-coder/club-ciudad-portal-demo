@@ -1,17 +1,21 @@
 export const isDesktop = false;
 
-export function createStorage(key, readStored, makeDemo) {
+export function createStorage(key, readStored, makeDemo, browser = window) {
   let storage;
-  try { storage = window.localStorage; } catch { storage = null; }
+  try { storage = browser.localStorage; } catch { storage = null; }
   const state = readStored(storage) || makeDemo();
   return {
     initialState: state,
     read: () => readStored(storage),
     write: draft => {
+      if (!storage) throw new Error('El navegador no permite guardar los cambios en este portal.');
       try {
-        storage?.setItem(key, JSON.stringify(draft));
-      } catch {
-        storage = null;
+        storage.setItem(key, JSON.stringify(draft));
+      } catch (error) {
+        if (error.name === 'QuotaExceededError') {
+          throw new Error('El navegador no tiene espacio para guardar estos cambios. Probá con menos filas o liberá espacio.');
+        }
+        throw new Error('No se pudieron guardar los cambios en este navegador.');
       }
     },
     strictPersistence: false

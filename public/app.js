@@ -182,6 +182,7 @@ async function update(change) {
 
 function modal(title, markup, onSubmit, label = 'Confirmar', memberId = state.memberId) {
   dialog.innerHTML = '<form id="modal-form"><h2 id="dialog-title">'+escapeHtml(title)+'</h2>'+markup+
+    (onSubmit ? '<p data-modal-error role="alert" hidden></p>' : '')+
     '<div class="actions"><button class="button secondary" type="button" data-action="close-dialog">'+(onSubmit?'Volver':'Cerrar')+'</button>'+
     (onSubmit ? '<button class="button primary">'+escapeHtml(label)+'</button>' : '')+'</div></form>';
   wireToggles(dialog);
@@ -629,9 +630,9 @@ const actions = {
     modal('Importar padrón','<p>Se crean las fichas de las filas listas, con número de socio correlativo. Las filas con error no se importan.</p>',
       (draft,memberId,values,actor) => {
         const result = importMembers(draft,text,staffName(actor));
-        importDraft.text = '';
-        importDraft.name = '';
-        return {message:'Importación lista: '+result.count+' socios ('+result.first+' a '+result.last+').',auditDetail:result.count+' socios · '+result.skipped+' filas con error',route:'admin'};
+        return {message:'Importación lista: '+result.count+' socios ('+result.first+' a '+result.last+').',
+          auditDetail:result.count+' socios · '+result.skipped+' filas con error',route:'admin',
+          afterSave: () => { importDraft.text = ''; importDraft.name = ''; }};
       },'Importar');
   },
   report: async key => {
@@ -846,12 +847,18 @@ document.addEventListener('submit', async event => {
     if (form.id === 'modal-form' && modalSubmit) {
       if (form.dataset.pending) return;
       form.dataset.pending = 'true';
+      const feedback = form.querySelector('[data-modal-error]');
+      feedback.hidden = true;
       try {
         const result = await modalSubmit(values);
+        result?.afterSave?.();
         dialog.close();
         if (result?.route && selected === state.memberId && location.hash !== '#'+result.route) location.hash = '#'+result.route;
         else render();
         notify(result?.message || result);
+      } catch (error) {
+        feedback.textContent = error.message;
+        feedback.hidden = false;
       } finally {
         delete form.dataset.pending;
       }
@@ -923,7 +930,12 @@ document.addEventListener('change', async event => {
   }
   if (event.target === memberSelect || event.target.id === 'counter-member') {
     const id = event.target.value;
-    if (registry(state).some(member => member.id === id)) await update(draft => {draft.memberId = id;});
+    try {
+      if (registry(state).some(member => member.id === id)) await update(draft => {draft.memberId = id;});
+    } catch (error) {
+      event.target.value = state.memberId;
+      return notify(error.message);
+    }
     if (dialog.open) dialog.close();
     const [page,detailId] = route();
     if (event.target === memberSelect && detailId && ['comprobantes','pagos'].includes(page)) location.hash = '#'+page;

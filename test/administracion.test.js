@@ -1,3 +1,5 @@
+import { createStorage as createBrowserStorage } from '../public/platform.js';
+import { readStored } from '../public/domain.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chargesInPayment, current, makeDemo, nextMemberNumber, registry, shiftDay, startPaymentDemo } from '../public/domain.js';
@@ -189,4 +191,53 @@ test('los ejemplos y las pantallas administrativas funcionan con el padrón comp
   const debtor = debtorList(state, day)[0];
   logCollection(state, debtor.person.id, {channel: 'Correo', result: 'Otro', note: '=HYPERLINK("x")'}, 'Secretaría', day);
   assert.match(collectionsCsv(state), /"'=HYPERLINK/);
+});
+
+test('el CSV conserva las filas válidas y admite contactos opcionales', () => {
+  const state = makeDemo(day);
+  const csv = '\nPersona Incompleta\nNombre Ficticio,General\nOtra Persona,Juvenil,0,,,';
+  const review = reviewImport(state, csv);
+  assert.deepEqual([review.valid, review.invalid], [2, 1]);
+  assert.match(review.lines[0].errors.join(), /Categoría desconocida/);
+  assert.equal(review.lines[1].email, '');
+  assert.equal(review.lines[1].discount, 0);
+  assert.equal(importMembers(state, csv, 'Dirección').count, 2);
+  assert.ok(registry(state).some(person => person.name === 'Nombre Ficticio'));
+});
+
+test('el CSV identifica comillas incorrectas y admite separadores entre comillas', () => {
+  assert.deepEqual(parseCsvText('"Nombre;Ficticio",General\r\n"Nombre ""Dos""",Juvenil'),
+    [['Nombre;Ficticio', 'General'], ['Nombre "Dos"', 'Juvenil']]);
+  assert.throws(() => reviewImport(makeDemo(day), 'Nombre y apellido;Categoría\nPersona Ficticia;General;0;;;"'),
+    /comillas sin cerrar en la fila 2/);
+  assert.throws(() => parseCsvText('"Persona Ficticia"x;General'), /Texto después de cerrar las comillas/);
+});
+
+test('un guardado web sin espacio falla y permite reintentar sin perder el estado previo', () => {
+  const state = makeDemo(day);
+  const key = 'ccba-portal-demo-v1';
+  const persisted = JSON.stringify(state);
+  let saved = persisted;
+  let full = true;
+  const browser = {localStorage: {
+    getItem: () => saved,
+    setItem: (name, value) => {
+      assert.equal(name, key);
+      if (full) throw new DOMException('Sin espacio', 'QuotaExceededError');
+      saved = value;
+    }
+  }};
+  const storage = createBrowserStorage(key, readStored, () => makeDemo(day), browser);
+  const draft = structuredClone(state);
+  importMembers(draft, 'Persona Ficticia;General', 'Dirección');
+  assert.throws(() => storage.write(draft), /no tiene espacio/);
+  assert.equal(saved, persisted);
+  assert.equal(registry(storage.read()).length, registry(state).length);
+  full = false;
+  storage.write(draft);
+  assert.ok(registry(storage.read()).some(person => person.name === 'Persona Ficticia'));
+  const blocked = createBrowserStorage(key, readStored, () => makeDemo(day), {
+    get localStorage() { throw new Error('Acceso bloqueado'); }
+  });
+  assert.throws(() => blocked.write(draft), /no permite guardar/);
 });

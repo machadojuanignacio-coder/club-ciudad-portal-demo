@@ -430,32 +430,58 @@ export function importTemplate() {
 }
 
 export function parseCsvText(text) {
-  const source = String(text || '').replace(/^﻿/, '');
-  const firstLine = source.split(/\r?\n/, 1)[0] || '';
-  const separator = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ',';
+  const source = String(text || '').replace(/^\uFEFF/, '');
+  let quoted = false, semicolons = 0, commas = 0;
+  for (const letter of source) {
+    if (letter === '"') quoted = !quoted;
+    else if (!quoted) {
+      if ((letter === '\n' || letter === '\r') && (semicolons || commas)) break;
+      if (letter === ';') semicolons++;
+      if (letter === ',') commas++;
+    }
+  }
+  const separator = semicolons >= commas ? ';' : ',';
   const rows = [];
-  let row = [], cell = '', quoted = false;
+  let row = [], cell = '', closed = false, line = 1, rowLine = 1;
+  quoted = false;
   for (let index = 0; index < source.length; index++) {
     const letter = source[index];
+    const newline = letter === '\n' || letter === '\r';
     if (quoted) {
       if (letter === '"' && source[index + 1] === '"') { cell += '"'; index++; }
-      else if (letter === '"') quoted = false;
-      else cell += letter;
-    } else if (letter === '"' && !cell) quoted = true;
-    else if (letter === separator) { row.push(cell); cell = ''; }
-    else if (letter === '\n' || letter === '\r') {
-      if (letter === '\r' && source[index + 1] === '\n') index++;
-      row.push(cell); rows.push(row); row = []; cell = '';
+      else if (letter === '"') { quoted = false; closed = true; }
+      else {
+        cell += letter;
+        if (newline && (letter === '\n' || source[index + 1] !== '\n')) line++;
+      }
+    } else if (letter === separator || newline) {
+      row.push(cell);
+      cell = '';
+      closed = false;
+      if (newline) {
+        if (letter === '\r' && source[index + 1] === '\n') index++;
+        rows.push(row);
+        row = [];
+        rowLine = ++line;
+      }
+    } else if (closed) {
+      if (letter !== ' ' && letter !== '\t') throw new Error('Texto después de cerrar las comillas en la fila ' + rowLine + '.');
+    } else if (letter === '"') {
+      if (cell.trim()) throw new Error('Comillas inesperadas en la fila ' + rowLine + '.');
+      cell = '';
+      quoted = true;
     } else cell += letter;
   }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
+  if (quoted) throw new Error('Hay comillas sin cerrar en la fila ' + rowLine + '.');
+  if (cell || row.length || closed) { row.push(cell); rows.push(row); }
   return rows.filter(cells => cells.some(value => value.trim()));
 }
 
 export function reviewImport(state, text) {
   if (String(text || '').length > 3e6) throw new Error('El archivo es demasiado grande para esta demostración (máximo 3 MB).');
   const rows = parseCsvText(text);
-  const header = rows[0] && normalized(rows[0][0] || '').startsWith('nombre');
+  const header = rows[0] && ['nombre', normalized(importHeader[0])].includes(normalized(rows[0][0])) &&
+    normalized(rows[0][1]) === normalized(importHeader[1]);
   const data = header ? rows.slice(1) : rows;
   if (!data.length) throw new Error('El archivo no tiene filas con socios.');
   if (data.length > IMPORT_LIMIT) throw new Error('Importá de a ' + IMPORT_LIMIT.toLocaleString('es-AR') + ' filas como máximo.');
@@ -465,14 +491,14 @@ export function reviewImport(state, text) {
   const plans = new Map(Object.keys(categories).map(plan => [normalized(plan), plan]));
   const seen = new Set();
   const lines = data.map((cells, index) => {
-    const [name, plan, discount, email, phone, head] = cells.map(adText);
+    const [name, plan = '', discount = '', email = '', phone = '', head = ''] = cells.map(adText);
     const errors = [];
     const line = {line: index + (header ? 2 : 1), name, plan: plans.get(normalized(plan)) || plan, discount: discount === '' ? 0 : Number(discount),
       email: email.toLowerCase(), phone, head: head.toUpperCase(), errors};
     if (!adName.test(name)) errors.push('Nombre inválido');
     else if (names.has(normalized(name))) errors.push('Ya existe un socio con ese nombre');
     else if (seen.has(normalized(name))) errors.push('Nombre repetido en el archivo');
-    seen.add(normalized(name));
+    if (cells.slice(importHeader.length).some(adText)) errors.push('Sobran columnas en esta fila');
     if (!plans.has(normalized(plan))) errors.push('Categoría desconocida (usá ' + Object.keys(categories).join(', ') + ')');
     if (!Number.isInteger(line.discount) || line.discount < 0 || line.discount > 100) errors.push('Bonificación entre 0 y 100');
     if (email && !adEmail.test(email)) errors.push('Correo inválido');
@@ -481,6 +507,7 @@ export function reviewImport(state, text) {
       const titular = numbers.get(line.head);
       if (!titular || !titular.active || holder(state, titular.id) !== titular.id) errors.push('El titular indicado no es un titular activo');
     }
+    if (!errors.length) seen.add(normalized(name));
     return line;
   });
   return {lines, valid: lines.filter(line => !line.errors.length).length, invalid: lines.filter(line => line.errors.length).length};
