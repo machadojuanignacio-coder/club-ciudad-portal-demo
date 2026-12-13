@@ -7,7 +7,7 @@ import { seedSampleRoster } from '../public/club.js';
 import { seedServiceSamples } from '../public/servicios.js';
 import {
   adjustAccount, annulExpense, applyLateFees, collectionSummary, collectionsCsv, createDebitBatch, debtorList, expenseBreakdown, filterDebtors,
-  freeDebt, importMembers, logCollection, monthlyResult, parseCsvText, previewDebitBatch, previewLateFees, restoreAccess, reviewImport, saveExpense,
+  freeDebt, importMembers, lateFeeMonths, logCollection, monthlyResult, parseCsvText, previewDebitBatch, previewLateFees, restoreAccess, reviewImport, saveExpense,
   saveLateFeeSettings, seedAdminSamples, sendPaymentReminders, settleDebitBatch, suspendAccess
 } from '../public/administracion.js';
 import { activeNotices, backLink, pageHtml } from '../public/ui.js';
@@ -55,21 +55,35 @@ test('suspender el ingreso bloquea el carné y se puede rehabilitar', () => {
   assert.notEqual(gate(state, ana), 'Bloqueo administrativo');
 });
 
-test('el recargo por mora respeta los días de gracia y se aplica una sola vez por cargo', () => {
+test('el recargo por mora es mensual, respeta los días de gracia y no cobra dos veces el mismo mes', () => {
   const state = withDebt();
-  assert.deepEqual(previewLateFees(state, day).items.map(item => [item.member, item.amount]), [['ana', 735]]);
+  assert.deepEqual([lateFeeMonths(day, shiftDay(day, 15), 15), lateFeeMonths(day, shiftDay(day, 16), 15), lateFeeMonths(day, shiftDay(day, 45), 15),
+    lateFeeMonths(day, shiftDay(day, 46), 15)], [0, 1, 1, 2], 'por cada mes o fracción, contado desde que terminan los días de gracia');
+  // Valores del club: 3% mensual con 15 días de gracia. Ana debe desde hace 45 días (un mes de mora); Leo, 5 días (dentro de la gracia).
+  assert.deepEqual(previewLateFees(state, day).items.map(item => [item.member, item.months, item.amount]), [['ana', 1, 735]]);
   assert.throws(() => saveLateFeeSettings(state, {rate: '45', grace: '10'}), /hasta 30/);
   assert.throws(() => saveLateFeeSettings(state, {rate: '2,555', grace: '10'}), /dos decimales/);
   saveLateFeeSettings(state, {rate: '2,5', grace: '3'});
   const preview = previewLateFees(state, day);
-  assert.deepEqual(preview.items.map(item => [item.member, item.amount]), [['ana', 613], ['leo', 363]]);
+  assert.deepEqual(preview.items.map(item => [item.member, item.months, item.amount]), [['ana', 2, 1226], ['leo', 1, 363]]);
   assert.throws(() => applyLateFees(state, {...preview, total: 1}, 'Tesorería', day), /Cambiaron/);
-  assert.deepEqual(applyLateFees(state, preview, 'Tesorería', day), {count: 2, total: 976});
-  assert.deepEqual(previewLateFees(state, shiftDay(day, 30)).items.map(item => item.charge), ['actividad-tenis-2026-12'],
-    'un mes después solo se suma el cargo que venció después: no se recarga dos veces ni sobre el recargo');
+  assert.deepEqual(applyLateFees(state, preview, 'Tesorería', day), {count: 2, total: 1589});
+  assert.equal(previewLateFees(state, day).items.length, 0, 'el mismo mes no se recarga dos veces');
+  const later = previewLateFees(state, shiftDay(day, 30)).items;
+  const first = current(state, 'ana').charges[0].id;
+  assert.deepEqual(later.filter(item => item.charge === first).map(item => [item.months, item.amount]), [[1, 613]], 'un mes después suma solo el mes nuevo');
+  assert.ok(later.some(item => item.charge === 'actividad-tenis-2026-12'), 'el cargo que venció después también entra');
+  assert.ok(later.every(item => !item.charge.startsWith('mora-')), 'nunca se recarga sobre un recargo');
   const fee = current(state, 'leo').charges.find(item => item.lateFee);
+  assert.match(fee.label, /2,5% mensual · 1 mes/);
   adjustAccount(state, 'leo', {kind: 'anulacion', charge: fee.id, reason: 'Error de liquidación'}, 'Tesorería', day);
   assert.equal(previewLateFees(state, day).items.length, 0, 'un recargo anulado no se vuelve a generar');
+  // Un recargo único de la 0.8.0 cuenta como el primer mes.
+  const old = withDebt();
+  const base = current(old, 'ana').charges[0];
+  current(old, 'ana').charges.push({id: 'mora-' + base.id, label: 'Recargo por mora 3% · ' + base.label, amount: 735, due: day, lateFee: true});
+  assert.equal(previewLateFees(old, day).items.length, 0);
+  assert.deepEqual(previewLateFees(old, shiftDay(day, 30)).items.filter(item => item.charge === base.id).map(item => item.months), [1]);
 });
 
 test('los ajustes de cuenta suman cargos, bonifican y anulan siempre con motivo', () => {

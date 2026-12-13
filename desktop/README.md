@@ -1,6 +1,6 @@
-# Club Ciudad Gestión 0.8.0 · Demo para Windows x64
+# Club Ciudad Gestión 0.8.1 · Demo para Windows x64
 
-La compilación local 0.8.0 está en `entregables/Windows/` desde la raíz del proyecto. Incluye el instalador, el certificado público, el manifiesto firmado y `Verificar-Piloto.ps1` firmado. Revisá `FIRMA.md` y validá la huella del certificado y el verificador por un canal independiente antes de ejecutar. No instala certificados de confianza; Windows puede mostrar avisos. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
+La compilación local 0.8.1 está en `entregables/Windows/` desde la raíz del proyecto. Incluye el instalador, el certificado público, el manifiesto firmado y `Verificar-Piloto.ps1` firmado. Revisá `FIRMA.md` y validá la huella del certificado y el verificador por un canal independiente antes de ejecutar. No instala certificados de confianza; Windows puede mostrar avisos. Usá solo datos ficticios. El sistema todavía no es apto para operación institucional.
 
 ## Selector de vista
 

@@ -99,19 +99,20 @@ export function adjustmentsPage(state, role) {
   const runs = state.lateFeeRuns || [];
   const selected = registry(state).find(person => person.id === state.memberId);
   const log = adjustmentLog(state, 40);
-  const fees = card('Recargo por mora', '<p>'+lateFeeLabel(settings.rate)+' sobre cada cargo con más de '+auPlural(settings.grace, 'día', 'días')+
-      ' de atraso. Se aplica una sola vez por cargo y no se recarga sobre recargos ni sobre cuotas de planes de pago.</p>'+
-    (settings.example ? auNote('Valores de ejemplo. Definí el porcentaje y los días de gracia según el reglamento del club antes de usarlo.') : '')+
+  const fees = card('Recargo por mora', '<p><strong>'+lateFeeLabel(settings.rate)+' mensual</strong> con '+auPlural(settings.grace, 'día', 'días')+' de gracia: '+
+      'pasado ese plazo, cada cargo vencido suma el '+lateFeeLabel(settings.rate)+' por cada mes o fracción de atraso. Cada mes se recarga una sola vez, '+
+      'y nunca sobre otro recargo ni sobre cuotas de planes de pago.</p>'+
     '<div class="actions">'+action('late-fee-settings', 'Configurar')+'</div>'+
     '<h3 class="subhead">Vista previa al '+formatDay(day)+'</h3>'+
     (preview.items.length
       ? '<p>'+auPlural(preview.items.length, 'cargo', 'cargos')+' · Total '+currency(preview.total)+'</p>'+
-        auTable(['Socio', 'Cargo', 'Venció', 'Base', 'Recargo'], preview.items.slice(0, 40).map(item => [
-          escapeHtml(item.name)+'<small>'+escapeHtml(item.number)+'</small>', escapeHtml(item.label), auShort(item.due), currency(item.base), currency(item.amount)]), [3, 4])+
+        auTable(['Socio', 'Cargo', 'Meses', 'Recargo'], preview.items.slice(0, 40).map(item => [
+          escapeHtml(item.name)+'<small>'+escapeHtml(item.number)+'</small>', escapeHtml(item.label)+'<small>Venció '+auShort(item.due)+' · '+currency(item.base)+'</small>',
+          String(item.months), currency(item.amount)]), [2, 3])+
         (preview.items.length > 40 ? '<p class="muted">Y '+auPlural(preview.items.length - 40, 'cargo más', 'cargos más')+'.</p>' : '')+
         '<div class="actions">'+action('late-fee-apply', 'Aplicar recargos', '', 'primary')+'</div>'
       : empty('No hay cargos para recargar con la configuración actual.'))+
-    (runs.length ? '<h3 class="subhead">Aplicaciones anteriores</h3>'+list(runs.slice(0, 6).map(run => row(formatDay(run.day)+' · '+lateFeeLabel(run.rate),
+    (runs.length ? '<h3 class="subhead">Aplicaciones anteriores</h3>'+list(runs.slice(0, 6).map(run => row(formatDay(run.day)+' · '+lateFeeLabel(run.rate)+' mensual',
       auPlural(run.count, 'cargo', 'cargos')+' · '+escapeHtml(run.by), '<strong>'+currency(run.total)+'</strong>')).join('')) : ''));
   const adjustments = card('Ajustes de cuenta', '<p>Cargos manuales, bonificaciones y anulaciones, siempre con motivo. También se hacen desde la ficha de cada socio.</p>'+
     '<div class="actions">'+action('adjust', selected ? 'Ajustar la cuenta de '+escapeHtml(selected.name) : 'Ajustar cuenta', state.memberId, 'primary')+link('admin', 'Buscar otro socio')+'</div>'+
@@ -126,9 +127,9 @@ export function adjustmentsPage(state, role) {
 
 export function lateFeeFields(state) {
   const settings = lateFeeSettings(state);
-  return auField('Porcentaje sobre el cargo vencido', '<input name="rate" inputmode="decimal" required maxlength="5" value="'+String(settings.rate).replace('.', ',')+'">')+
+  return auField('Porcentaje mensual sobre el cargo vencido', '<input name="rate" inputmode="decimal" required maxlength="5" value="'+String(settings.rate).replace('.', ',')+'">')+
     auField('Días de gracia después del vencimiento', '<input type="number" name="grace" required min="0" max="90" value="'+settings.grace+'">')+
-    '<p class="muted">Usá los valores que fije el reglamento o la Comisión. El recargo se calcula una sola vez por cargo.</p>';
+    '<p class="muted">Pasados los días de gracia, se cobra el porcentaje por cada mes o fracción de atraso. Cada mes se recarga una sola vez.</p>';
 }
 
 export function adjustFields(state, memberId) {

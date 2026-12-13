@@ -558,16 +558,16 @@ const actions = {
   'collections-all': () => { collectionsView.limit = Infinity; render(); },
   'late-fee-settings': () => modal('Recargo por mora',lateFeeFields(state),(draft,memberId,values) => {
     const saved = saveLateFeeSettings(draft,Object.fromEntries(values));
-    return {message:'Configuración guardada.',auditDetail:lateFeeLabel(saved.rate)+' · '+saved.grace+' días de gracia'};
+    return {message:'Configuración guardada.',auditDetail:lateFeeLabel(saved.rate)+' mensual · '+saved.grace+' días de gracia'};
   },'Guardar'),
   'late-fee-apply': () => {
     const preview = previewLateFees(state);
     if (!preview.items.length) return notify('No hay cargos para recargar.');
-    modal('Aplicar recargos por mora','<p>'+preview.items.length+(preview.items.length === 1 ? ' cargo' : ' cargos')+' · '+lateFeeLabel(preview.rate)+' · Total '+currency(preview.total)+'</p>'+
+    modal('Aplicar recargos por mora','<p>'+preview.items.length+(preview.items.length === 1 ? ' cargo' : ' cargos')+' · '+lateFeeLabel(preview.rate)+' mensual · Total '+currency(preview.total)+'</p>'+
       '<p>Cada recargo se suma a la cuenta del socio con vencimiento en 7 días. Si corresponde, se anula desde Ajustes de cuenta.</p>',
       (draft,memberId,values,actor) => {
         const result = applyLateFees(draft,preview,staffName(actor));
-        return {message:'Recargos aplicados: '+result.count+' por '+currency(result.total)+'.',auditDetail:result.count+' cargos · '+lateFeeLabel(preview.rate)+' · '+currency(result.total)};
+        return {message:'Recargos aplicados: '+result.count+' por '+currency(result.total)+'.',auditDetail:result.count+' cargos · '+lateFeeLabel(preview.rate)+' mensual · '+currency(result.total)};
       },'Aplicar recargos');
   },
   adjust: id => {

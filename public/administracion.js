@@ -160,10 +160,15 @@ export function restoreAccess(state, memberId, actor, day = today()) {
 
 /* Recargos por mora --------------------------------------------------------- */
 
-// Valores de ejemplo: el porcentaje y los días de gracia los define el club.
-export const lateFeeDefaults = {rate: 3, grace: 10, example: true};
+// Valores definidos por el club (13/12/2026): 3% mensual con 15 días de gracia.
+// Se cobra el porcentaje por cada mes o fracción de atraso, contado desde que terminan los días de gracia.
+export const lateFeeDefaults = {rate: 3, grace: 15};
 export const lateFeeSettings = state => ({...lateFeeDefaults, ...(state.settings?.lateFee || {})});
 export const lateFeeLabel = rate => String(rate).replace('.', ',') + '%';
+export const lateFeeMonths = (due, day, grace) => {
+  const late = adDaysBetween(due, day) - grace;
+  return late > 0 ? Math.ceil(late / 30) : 0;
+};
 
 export function saveLateFeeSettings(state, values) {
   const raw = String(values.rate ?? '').trim().replace(',', '.');
@@ -173,7 +178,7 @@ export function saveLateFeeSettings(state, values) {
     throw new Error('El porcentaje tiene que ser mayor a 0 y hasta 30, con hasta dos decimales.');
   }
   if (!Number.isInteger(grace) || grace < 0 || grace > 90) throw new Error('Los días de gracia van de 0 a 90.');
-  (state.settings ??= {}).lateFee = {rate, grace, example: false};
+  (state.settings ??= {}).lateFee = {rate, grace};
   return state.settings.lateFee;
 }
 
@@ -184,19 +189,27 @@ function adFeeExists(account, id) {
     (account.adjustments || []).some(item => item.charge === id);
 }
 
+// Meses ya recargados de un cargo. Los recargos únicos de la 0.8.0 ('mora-' + cargo) cuentan como el primer mes.
+function adFeeMonths(account, charge) {
+  const months = account.lateFees?.[charge];
+  if (Number.isInteger(months)) return months;
+  return adFeeExists(account, 'mora-' + charge) ? 1 : 0;
+}
+
 export function previewLateFees(state, day = today()) {
   const settings = lateFeeSettings(state);
-  const limit = shiftDay(day, -settings.grace);
   const items = [];
   for (const person of registry(state)) {
     const account = current(state, person.id);
     const locked = chargesInPayment(account);
     for (const charge of account.charges) {
-      if (charge.lateFee || charge.installment || locked.has(charge.id) || charge.due >= limit) continue;
-      const id = 'mora-' + charge.id;
-      const amount = Math.round(charge.amount * settings.rate / 100);
-      if (amount < 1 || adFeeExists(account, id)) continue;
-      items.push({member: person.id, name: person.name, number: person.number, charge: charge.id, label: charge.label, base: charge.amount, due: charge.due, amount});
+      if (charge.lateFee || charge.installment || locked.has(charge.id)) continue;
+      const due = lateFeeMonths(charge.due, day, settings.grace);
+      const done = adFeeMonths(account, charge.id);
+      const monthly = Math.round(charge.amount * settings.rate / 100);
+      if (due <= done || monthly < 1) continue;
+      items.push({member: person.id, name: person.name, number: person.number, charge: charge.id, label: charge.label, base: charge.amount, due: charge.due,
+        months: due - done, through: due, amount: monthly * (due - done)});
     }
   }
   items.sort((a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name, 'es'));
@@ -208,8 +221,11 @@ export function applyLateFees(state, expected, actor, day = today()) {
   if (JSON.stringify(preview) !== JSON.stringify(expected)) throw new Error('Cambiaron los saldos. Revisá la vista previa de nuevo.');
   if (!preview.items.length) throw new Error('No hay cargos vencidos para recargar.');
   for (const item of preview.items) {
-    current(state, item.member).charges.push({id: 'mora-' + item.charge, label: 'Recargo por mora ' + lateFeeLabel(preview.rate) + ' · ' + item.label,
+    const account = current(state, item.member);
+    account.charges.push({id: 'mora-' + item.charge + '-m' + item.through,
+      label: 'Recargo por mora ' + lateFeeLabel(preview.rate) + ' mensual · ' + item.months + (item.months === 1 ? ' mes' : ' meses') + ' · ' + item.label,
       amount: item.amount, due: shiftDay(day, 7), lateFee: true});
+    (account.lateFees ??= {})[item.charge] = item.through;
   }
   state.lateFeeRuns ??= [];
   state.lateFeeRuns.unshift({day, at: adStamp(), rate: preview.rate, grace: preview.grace, count: preview.items.length, total: preview.total, by: actor});

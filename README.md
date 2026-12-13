@@ -6,8 +6,8 @@ Primera versión funcional para navegador y como aplicación web instalable (PWA
 
 Abrí Gestion Muni en VS Code o Antigravity. El código del Portal de socios está en `public/` y la aplicación Club Ciudad Gestión para Windows se prepara en `desktop/`.
 
-- Windows 0.8.0. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
-- Portal de socios 0.8.0. Abrí `entregables/Web/Portal-Socios-0.8.0.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
+- Windows 0.8.1. El instalador firmado del piloto y sus archivos de verificación están en `entregables/Windows/`.
+- Portal de socios 0.8.1. Abrí `entregables/Web/Portal-Socios-0.8.1.html` para ver la demo. El ZIP web contiene los archivos para servir el portal. Para probar el modo instalable de navegador, ejecutá `npm start` en la raíz.
 - Datos locales de Windows. Las copias del perfil están en `respaldos/`. Los entregables y las copias del perfil quedan fuera de Git.
 
 ## Abrir y probar
@@ -23,10 +23,14 @@ Abrí <http://127.0.0.1:4173>. Para servirlo en un alojamiento estático, la ra�
 
 Para generar una versión de consulta que se abre como archivo HTML, ejecutá `node scripts/build-preview.mjs`. La instalación y el modo offline por caché se comprueban con la versión servida.
 
+## Novedades de 0.8.1
+
+- **Recargo por mora mensual**: 3% por cada mes o fracción de atraso, con 15 días de gracia, según lo que definió el club. Cada mes se recarga una sola vez y nunca sobre otro recargo. Un recargo aplicado con la 0.8.0 cuenta como el primer mes.
+
 ## Novedades de 0.8.0
 
 - **Cobranza**: deudores por antigüedad (1 a 30, 31 a 60, 61 a 90 y más de 90 días), gestiones por llamado, WhatsApp, correo o presencial, promesas de pago con seguimiento, recordatorio al portal del socio (uno por día) y suspensión o rehabilitación del ingreso.
-- **Recargo por mora**: porcentaje y días de gracia configurables, con vista previa. Se aplica una sola vez por cargo. Los valores iniciales son de ejemplo hasta que el club fije los suyos.
+- **Recargo por mora**: porcentaje y días de gracia configurables, con vista previa.
 - **Ajustes de cuenta**: cargos manuales, bonificaciones parciales y anulaciones, siempre con motivo. Quedan en la ficha y en la auditoría.
 - **Débitos automáticos**: lote para los socios adheridos, rendición del banco con rechazos (aviso al socio y gestión registrada) y planilla CSV.
 - **Egresos y resultado**: gastos por proveedor y categoría, anulación con motivo y resultado mensual (cobrado contra egresos) para la Comisión. Un mes sin egresos cargados figura como “Sin cargar”.
